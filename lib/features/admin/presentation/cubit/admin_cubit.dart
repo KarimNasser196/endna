@@ -31,12 +31,14 @@ class AdminCubit extends Cubit<AdminState> {
 
   final GetAdminSnapshot _getAdminSnapshot;
 
-  Future<void> load() async {
-    emit(const AdminLoading());
+  Future<void> load({bool silent = false}) async {
+    if (!silent) emit(const AdminLoading());
     final result = await _getAdminSnapshot();
     result.fold(
       onSuccess: (snapshot) => emit(AdminLoaded(snapshot)),
-      onFailure: (failure) => emit(AdminError(failure)),
+      onFailure: (failure) {
+        if (!silent || state is AdminInitial) emit(AdminError(failure));
+      },
     );
   }
 }

@@ -43,8 +43,8 @@ class OrdersCubit extends Cubit<OrdersState> {
   final SubmitWalletPayment _submitWalletPayment;
   final UpdateOrderStatus _updateOrderStatus;
 
-  Future<void> load() async {
-    emit(const OrdersLoading());
+  Future<void> load({bool silent = false}) async {
+    if (!silent) emit(const OrdersLoading());
     final result = await _getOrders();
     result.fold(
       onSuccess: (orders) {
@@ -54,7 +54,11 @@ class OrdersCubit extends Cubit<OrdersState> {
           emit(OrdersLoaded(orders));
         }
       },
-      onFailure: (failure) => emit(OrdersError(failure)),
+      onFailure: (failure) {
+        if (!silent || state is OrdersInitial) {
+          emit(OrdersError(failure));
+        }
+      },
     );
   }
 

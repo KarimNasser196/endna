@@ -41,8 +41,8 @@ class CatalogCubit extends Cubit<CatalogState> {
   final SetRestaurantOpen _setRestaurantOpen;
   final SetMenuItemAvailability _setMenuItemAvailability;
 
-  Future<void> load() async {
-    emit(const CatalogLoading());
+  Future<void> load({bool silent = false}) async {
+    if (!silent) emit(const CatalogLoading());
     final result = await _getCatalog();
     result.fold(
       onSuccess: (catalog) {
@@ -52,7 +52,11 @@ class CatalogCubit extends Cubit<CatalogState> {
           emit(CatalogLoaded(catalog));
         }
       },
-      onFailure: (failure) => emit(CatalogError(failure)),
+      onFailure: (failure) {
+        if (!silent || state is CatalogInitial) {
+          emit(CatalogError(failure));
+        }
+      },
     );
   }
 

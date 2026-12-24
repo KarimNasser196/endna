@@ -15,6 +15,7 @@ import '../features/cart/presentation/cubit/cart_cubit.dart';
 import '../features/catalog/presentation/cubit/catalog_cubit.dart';
 import '../features/commission_wallet/presentation/cubit/commission_wallet_cubit.dart';
 import '../core/services/notification_service.dart';
+import '../core/services/realtime_sync_service.dart';
 import '../features/customer/presentation/customer_shell.dart';
 import '../features/notifications/presentation/cubit/notification_cubit.dart';
 import '../features/orders/presentation/cubit/orders_cubit.dart';
@@ -76,35 +77,118 @@ class _AuthGate extends StatefulWidget {
   State<_AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<_AuthGate> {
+class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
   StreamSubscription<Map<String, String>>? _notificationSubscription;
+  StreamSubscription<RealtimeTable>? _realtimeSubscription;
+  Timer? _pollingTimer;
+  Timer? _debounceTimer;
+  final _pendingTables = <RealtimeTable>{};
+  bool _isForeground = true;
 
   AppRole get role => widget.role;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _notificationSubscription = NotificationService
         .instance
         .onNotificationOpened
-        .listen((_) {
-          if (!mounted) return;
-          context.read<OrdersCubit>().load();
-          context.read<CatalogCubit>().load();
-          if (role == AppRole.admin) context.read<AdminCubit>().load();
-          if (role == AppRole.restaurant) {
-            final restaurantId = context
-                .read<AuthCubit>()
-                .currentUser
-                ?.restaurantId;
-            context.read<CommissionWalletCubit>().load(restaurantId ?? '');
-          }
-        });
+        .listen((_) => _refreshAll(silent: true));
+    _realtimeSubscription = sl<RealtimeSyncService>().changes.listen(
+      _onRealtimeChange,
+    );
+    _pollingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_isForeground) _refreshAll(silent: true);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    if (_isForeground) _refreshAll(silent: true);
+  }
+
+  void _onRealtimeChange(RealtimeTable table) {
+    _pendingTables.add(table);
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      final tables = Set<RealtimeTable>.of(_pendingTables);
+      _pendingTables.clear();
+      _refreshForTables(tables);
+    });
+  }
+
+  void _refreshForTables(Set<RealtimeTable> tables) {
+    if (!mounted) return;
+    final user = context.read<AuthCubit>().currentUser;
+
+    if (tables.any(
+      (table) => const {
+        RealtimeTable.orders,
+        RealtimeTable.payments,
+        RealtimeTable.refunds,
+      }.contains(table),
+    )) {
+      context.read<OrdersCubit>().load(silent: true);
+    }
+
+    if (tables.any(
+      (table) => const {
+        RealtimeTable.restaurants,
+        RealtimeTable.menuItems,
+        RealtimeTable.offers,
+      }.contains(table),
+    )) {
+      context.read<CatalogCubit>().load(silent: true);
+    }
+
+    if (user?.role == UserRole.restaurantOwner &&
+        tables.any(
+          (table) => const {
+            RealtimeTable.commissionWallets,
+            RealtimeTable.topupRequests,
+            RealtimeTable.orders,
+          }.contains(table),
+        )) {
+      context.read<CommissionWalletCubit>().load(
+        user?.restaurantId ?? '',
+        silent: true,
+      );
+    }
+
+    if (role == AppRole.admin && user?.role == UserRole.admin) {
+      context.read<AdminCubit>().load(silent: true);
+    }
+  }
+
+  void _refreshAll({required bool silent}) {
+    if (!mounted) return;
+    final user = context.read<AuthCubit>().currentUser;
+    context.read<CatalogCubit>().load(silent: silent);
+    if (user != null) {
+      context.read<OrdersCubit>().load(silent: silent);
+    }
+    if (user?.role == UserRole.restaurantOwner) {
+      context.read<CommissionWalletCubit>().load(
+        user?.restaurantId ?? '',
+        silent: silent,
+      );
+    }
+    if (role == AppRole.admin && user?.role == UserRole.admin) {
+      context.read<AdminCubit>().load(silent: silent);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _notificationSubscription?.cancel();
+    _realtimeSubscription?.cancel();
+    _pollingTimer?.cancel();
+    _debounceTimer?.cancel();
+    sl<RealtimeSyncService>().stop();
     super.dispose();
   }
 
@@ -119,8 +203,13 @@ class _AuthGateState extends State<_AuthGate> {
             user: state.user,
             appRole: role,
           );
+          sl<RealtimeSyncService>().start(
+            userId: state.user.id,
+            appRole: role.name,
+          );
         } else if (state is AuthUnauthenticated) {
           context.read<NotificationCubit>().stop();
+          sl<RealtimeSyncService>().stop();
         }
         context.read<CatalogCubit>().load();
         context.read<OrdersCubit>().load();

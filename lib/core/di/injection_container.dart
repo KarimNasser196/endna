@@ -33,6 +33,7 @@ import '../../features/orders/data/repositories/order_repository_impl.dart';
 import '../../features/orders/domain/repositories/order_repository.dart';
 import '../../features/orders/domain/usecases/order_usecases.dart';
 import '../../features/orders/presentation/cubit/orders_cubit.dart';
+import '../services/realtime_sync_service.dart';
 import '../services/supabase_service.dart';
 
 final sl = GetIt.instance;
@@ -41,6 +42,9 @@ Future<void> configureDependencies() async {
   if (sl.isRegistered<CatalogRepository>()) return;
 
   sl.registerLazySingleton<SupabaseClient>(() => SupabaseService.client);
+  sl.registerLazySingleton<RealtimeSyncService>(
+    () => RealtimeSyncService(sl()),
+  );
 
   // Data sources.
   sl

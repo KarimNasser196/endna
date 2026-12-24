@@ -35,12 +35,16 @@ class CommissionWalletCubit extends Cubit<CommissionWalletState> {
   final GetCommissionWallet _getCommissionWallet;
   final RequestCommissionTopup _requestCommissionTopup;
 
-  Future<void> load(String restaurantId) async {
-    emit(const CommissionWalletLoading());
+  Future<void> load(String restaurantId, {bool silent = false}) async {
+    if (!silent) emit(const CommissionWalletLoading());
     final result = await _getCommissionWallet(restaurantId);
     result.fold(
       onSuccess: (wallet) => emit(CommissionWalletLoaded(wallet)),
-      onFailure: (failure) => emit(CommissionWalletError(failure)),
+      onFailure: (failure) {
+        if (!silent || state is CommissionWalletInitial) {
+          emit(CommissionWalletError(failure));
+        }
+      },
     );
   }
 
