@@ -126,4 +126,15 @@ class OrderRepositoryImpl implements OrderRepository {
       details: details,
     ),
   );
+
+  @override
+  Future<ApiResult<void>> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  }) => _run(
+    () => _dataSource.resolveUnverifiedPayment(
+      orderId: orderId,
+      received: received,
+    ),
+  );
 }

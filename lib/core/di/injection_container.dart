@@ -141,6 +141,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => UpdateOrderStatus(sl()))
     ..registerLazySingleton(() => ConfirmRefund(sl()))
     ..registerLazySingleton(() => MarkRefundSent(sl()))
+    ..registerLazySingleton(() => ResolveUnverifiedPayment(sl()))
     ..registerLazySingleton(() => CreateReview(sl()))
     ..registerLazySingleton(() => CreateComplaint(sl()))
     ..registerLazySingleton(() => GetCommissionWallet(sl()))
@@ -200,6 +201,7 @@ Future<void> configureDependencies() async {
         updateOrderStatus: sl(),
         confirmRefund: sl(),
         markRefundSent: sl(),
+        resolveUnverifiedPayment: sl(),
         createReview: sl(),
         createComplaint: sl(),
       ),

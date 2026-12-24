@@ -39,4 +39,9 @@ abstract interface class OrderRepository {
     required String subject,
     required String details,
   });
+
+  Future<ApiResult<void>> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  });
 }

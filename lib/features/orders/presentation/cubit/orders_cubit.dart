@@ -38,6 +38,7 @@ class OrdersCubit extends Cubit<OrdersState> {
     required this._updateOrderStatus,
     required this._confirmRefund,
     required this._markRefundSent,
+    required this._resolveUnverifiedPayment,
     required this._createReview,
     required this._createComplaint,
   }) : super(const OrdersInitial());
@@ -48,6 +49,7 @@ class OrdersCubit extends Cubit<OrdersState> {
   final UpdateOrderStatus _updateOrderStatus;
   final ConfirmRefund _confirmRefund;
   final MarkRefundSent _markRefundSent;
+  final ResolveUnverifiedPayment _resolveUnverifiedPayment;
   final CreateReview _createReview;
   final CreateComplaint _createComplaint;
 
@@ -155,6 +157,18 @@ class OrdersCubit extends Cubit<OrdersState> {
     final result = await _markRefundSent(
       orderId: orderId,
       refundReference: refundReference,
+    );
+    if (result.isSuccess) await load(silent: true);
+    return result.isSuccess;
+  }
+
+  Future<bool> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  }) async {
+    final result = await _resolveUnverifiedPayment(
+      orderId: orderId,
+      received: received,
     );
     if (result.isSuccess) await load(silent: true);
     return result.isSuccess;

@@ -32,6 +32,7 @@ class OrderTrackingPage extends StatelessWidget {
       PaymentStatus.paymentRejected ||
       PaymentStatus.refundPending => StatusTone.danger,
       PaymentStatus.paymentSubmitted ||
+      PaymentStatus.paymentVerificationRequired ||
       PaymentStatus.awaitingPayment => StatusTone.warning,
       _ => StatusTone.info,
     };

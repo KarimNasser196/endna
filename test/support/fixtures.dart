@@ -167,4 +167,10 @@ class FakeOrderDataSource implements OrderDataSource {
     required String subject,
     required String details,
   }) async {}
+
+  @override
+  Future<void> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  }) async {}
 }

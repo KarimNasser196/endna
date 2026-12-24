@@ -184,6 +184,143 @@ if (Number(wallet.available_balance_piasters) !== 9000 || Number(wallet.held_bal
   throw new Error(`Release failed: ${JSON.stringify(wallet)}`);
 }
 
+
+await db.exec(`
+insert into public.restaurant_delivery_zones(
+  restaurant_id, area_name, delivery_fee_piasters,
+  minimum_order_piasters, estimated_minutes_min, estimated_minutes_max
+) values ('${restaurant.id}', 'Inshas', 2000, 5000, 30, 45);
+`);
+
+async function expectError(promise, expected) {
+  try {
+    await promise;
+  } catch (error) {
+    if (!String(error.message).includes(expected)) throw error;
+    return;
+  }
+  throw new Error(`Expected error containing ${expected}`);
+}
+
+await expectError(asUser(ids.customer, `
+select * from public.create_order(
+  '${restaurant.id}',
+  '[{"menu_item_id":"${item.id}","quantity":1}]'::jsonb,
+  'Customer', '01000000003', 'Main street 1', null, null,
+  'wallet', 'test-order-no-area'
+)
+`), 'DELIVERY_AREA_REQUIRED');
+
+const unverifiedOrder = (await asUser(ids.customer, `
+select * from public.create_order(
+  '${restaurant.id}',
+  '[{"menu_item_id":"${item.id}","quantity":1}]'::jsonb,
+  'Customer', '01000000003', 'Main street 1', null, null,
+  'wallet', 'test-order-unverified', 'Inshas'
+)
+`)).rows[0];
+await asUser(ids.customer, `
+select * from public.submit_wallet_payment(
+  '${unverifiedOrder.id}', '01000000003', 'FAKE-TXN'
+)
+`);
+const cancelledUnverified = (await asUser(ids.customer, `
+select * from public.customer_cancel_order('${unverifiedOrder.id}', 'Changed mind')
+`)).rows[0];
+let refundCount = (await db.query(`
+select count(*)::int as count from public.refunds
+where order_id='${unverifiedOrder.id}'
+`)).rows[0].count;
+if (cancelledUnverified.payment_status !== 'payment_verification_required' || refundCount !== 0) {
+  throw new Error(`Unverified transfer created a refund: ${JSON.stringify(cancelledUnverified)} refunds=${refundCount}`);
+}
+const ownerSaysNotReceived = (await asUser(ids.owner, `
+select * from public.resolve_unverified_wallet_payment(
+  '${unverifiedOrder.id}', false, 'Not in wallet'
+)
+`)).rows[0];
+refundCount = (await db.query(`
+select count(*)::int as count from public.refunds
+where order_id='${unverifiedOrder.id}'
+`)).rows[0].count;
+if (ownerSaysNotReceived.payment_status !== 'payment_rejected' ||
+    ownerSaysNotReceived.needs_admin_review !== true || refundCount !== 0) {
+  throw new Error(`Not-received resolution failed: ${JSON.stringify(ownerSaysNotReceived)}`);
+}
+const adminVerifiesReceived = (await asUser(ids.admin, `
+select * from public.resolve_unverified_wallet_payment(
+  '${unverifiedOrder.id}', true, 'Customer proof verified'
+)
+`)).rows[0];
+refundCount = (await db.query(`
+select count(*)::int as count from public.refunds
+where order_id='${unverifiedOrder.id}'
+`)).rows[0].count;
+if (adminVerifiesReceived.payment_status !== 'refund_pending' || refundCount !== 1) {
+  throw new Error(`Verified transfer did not create refund: ${JSON.stringify(adminVerifiesReceived)}`);
+}
+
+const retryPaymentOrder = (await asUser(ids.customer, `
+select * from public.create_order(
+  '${restaurant.id}',
+  '[{"menu_item_id":"${item.id}","quantity":1}]'::jsonb,
+  'Customer', '01000000003', 'Main street 1', null, null,
+  'wallet', 'test-order-retry-payment', 'Inshas'
+)
+`)).rows[0];
+await asUser(ids.customer, `
+select * from public.submit_wallet_payment(
+  '${retryPaymentOrder.id}', '01000000003', 'TXN-RETRY'
+)
+`);
+await db.exec(`
+update public.orders
+set restaurant_response_deadline_at = now() - interval '1 minute'
+where id='${retryPaymentOrder.id}';
+`);
+const retryState = (await asUser(ids.owner, `
+select * from public.restaurant_review_wallet_payment(
+  '${retryPaymentOrder.id}', 'not_received', 'Transfer not received'
+)
+`)).rows[0];
+if (retryState.restaurant_response_deadline_at !== null) {
+  throw new Error(`Retry payment kept restaurant deadline: ${JSON.stringify(retryState)}`);
+}
+await db.exec(`select set_config('app.uid', '', false)`);
+await db.query(`select public.expire_pending_orders()`);
+const retryAfterExpire = (await db.query(`
+select status, payment_status from public.orders where id='${retryPaymentOrder.id}'
+`)).rows[0];
+if (retryAfterExpire.status !== 'pending' || retryAfterExpire.payment_status !== 'payment_rejected') {
+  throw new Error(`Retry payment order expired early: ${JSON.stringify(retryAfterExpire)}`);
+}
+
+await asUser(ids.customer, `
+select * from public.create_order(
+  '${restaurant.id}',
+  '[{"menu_item_id":"${item.id}","quantity":1}]'::jsonb,
+  'Customer', '01000000003', 'Main street 1', null, null,
+  'cash', 'test-order-active-2', 'Inshas'
+)
+`);
+await expectError(asUser(ids.customer, `
+select * from public.create_order(
+  '${restaurant.id}',
+  '[{"menu_item_id":"${item.id}","quantity":1}]'::jsonb,
+  'Customer', '01000000003', 'Main street 1', null, null,
+  'cash', 'test-order-active-3', 'Inshas'
+)
+`), 'TOO_MANY_ACTIVE_ORDERS');
+
+const reviewPrivilege = (await db.query(`
+select has_column_privilege(
+  'authenticated', 'public.reviews', 'is_hidden', 'update'
+) as can_update_hidden
+`)).rows[0];
+if (reviewPrivilege.can_update_hidden) {
+  throw new Error('Authenticated users can still update reviews.is_hidden');
+}
+
 const counts = (await db.query(`
 select
   (select count(*)::int from public.orders) as orders,

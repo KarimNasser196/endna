@@ -189,6 +189,9 @@ class SupabaseAdminOperationsDataSource implements AdminOperationsDataSource {
     required String id,
     required bool hidden,
   }) async {
-    await _client.from('reviews').update({'is_hidden': hidden}).eq('id', id);
+    await _client.rpc(
+      'admin_set_review_hidden',
+      params: {'p_review_id': id, 'p_hidden': hidden},
+    );
   }
 }

@@ -349,10 +349,29 @@ class SupabaseOrderDataSource implements OrderDataSource {
     'payment_submitted' => PaymentStatus.paymentSubmitted,
     'paid' => PaymentStatus.paid,
     'payment_rejected' => PaymentStatus.paymentRejected,
+    'payment_verification_required' =>
+      PaymentStatus.paymentVerificationRequired,
     'refund_pending' || 'refund_disputed' => PaymentStatus.refundPending,
     'refunded' => PaymentStatus.refunded,
     'collected' => PaymentStatus.collected,
     'not_collected' => PaymentStatus.notCollected,
     _ => PaymentStatus.cashOnDelivery,
   };
+
+  @override
+  Future<void> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  }) async {
+    await _client.rpc(
+      'resolve_unverified_wallet_payment',
+      params: {
+        'p_order_id': orderId,
+        'p_received': received,
+        'p_reason': received
+            ? 'المطعم أكد وصول التحويل بعد انتهاء الطلب'
+            : 'المطعم أكد أن التحويل لم يصل',
+      },
+    );
+  }
 }

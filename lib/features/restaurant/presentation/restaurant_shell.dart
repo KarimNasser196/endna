@@ -497,6 +497,34 @@ class _RestaurantOrderCard extends StatelessWidget {
                 child: const Text('فشل التوصيل'),
               ),
             ],
+            if (order.paymentStatus ==
+                PaymentStatus.paymentVerificationRequired) ...[
+              const SizedBox(height: 9),
+              const EndnaAlert(
+                title: 'تحويل محتاج تحقق',
+                message: 'الطلب انتهى قبل تأكيد التحويل. راجع محفظتك: لو وصل هيبدأ الاسترداد، ولو ما وصلش مش هيبقى عليك استرداد.',
+                tone: StatusTone.warning,
+                icon: Icons.fact_check_outlined,
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => _resolvePayment(context, true),
+                      child: const Text('التحويل وصل'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _resolvePayment(context, false),
+                      child: const Text('ما وصلش'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (order.paymentStatus == PaymentStatus.refundPending) ...[
               const SizedBox(height: 9),
               FilledButton.tonal(
@@ -603,6 +631,25 @@ class _RestaurantOrderCard extends StatelessWidget {
               ),
             )
             .toList(),
+      ),
+    );
+  }
+
+  Future<void> _resolvePayment(BuildContext context, bool received) async {
+    final success = await context.read<OrdersCubit>().resolveUnverifiedPayment(
+      orderId: order.id,
+      received: received,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? received
+                    ? 'تم تأكيد وصول التحويل وبدء الاسترداد'
+                    : 'تم تسجيل أن التحويل لم يصل، والأدمن يقدر يراجع لو العميل اعترض'
+              : 'معرفناش نسجل نتيجة التحقق',
+        ),
       ),
     );
   }

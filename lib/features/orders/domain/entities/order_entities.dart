@@ -32,6 +32,7 @@ enum PaymentStatus {
   paymentSubmitted('بانتظار مراجعة المطعم'),
   paid('مدفوع'),
   paymentRejected('المطعم لم يؤكد التحويل'),
+  paymentVerificationRequired('محتاج تحقق من التحويل'),
   refundPending('الاسترداد معلق'),
   refunded('تم الاسترداد'),
   collected('تم تحصيل الكاش'),

@@ -108,3 +108,15 @@ class CreateComplaint {
     details: details,
   );
 }
+
+class ResolveUnverifiedPayment {
+  const ResolveUnverifiedPayment(this._repository);
+  final OrderRepository _repository;
+  Future<ApiResult<void>> call({
+    required String orderId,
+    required bool received,
+  }) => _repository.resolveUnverifiedPayment(
+    orderId: orderId,
+    received: received,
+  );
+}

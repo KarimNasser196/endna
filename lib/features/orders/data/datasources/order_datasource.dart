@@ -35,4 +35,9 @@ abstract interface class OrderDataSource {
     required String subject,
     required String details,
   });
+
+  Future<void> resolveUnverifiedPayment({
+    required String orderId,
+    required bool received,
+  });
 }

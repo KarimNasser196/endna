@@ -40,6 +40,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool _saveAddress = true;
   bool _isDefaultAddress = false;
   String _addressLabel = 'البيت';
+  String? _idempotencyKey;
+  String? _idempotencyFingerprint;
 
   @override
   void didChangeDependencies() {
@@ -458,7 +460,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         deliveryArea: _areaName,
         deliveryLatitude: _latitude,
         deliveryLongitude: _longitude,
-        idempotencyKey: const Uuid().v4(),
+        idempotencyKey: _stableIdempotencyKey(state),
       ),
     );
 
@@ -470,6 +472,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       );
       return;
     }
+    _idempotencyKey = null;
+    _idempotencyFingerprint = null;
     context.read<CartCubit>().clear();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -481,6 +485,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
       ),
     );
+  }
+
+  String _stableIdempotencyKey(Cart state) {
+    final fingerprint = [
+      state.restaurant?.id ?? '',
+      for (final item in state.items)
+        '${item.item.id}:${item.quantity}:${item.notes ?? ''}',
+      _paymentMethod.name,
+      _phoneController.text.trim(),
+      _addressController.text.trim(),
+      _areaName,
+      _latitude,
+      _longitude,
+    ].join('|');
+    if (_idempotencyKey == null || _idempotencyFingerprint != fingerprint) {
+      _idempotencyKey = const Uuid().v4();
+      _idempotencyFingerprint = fingerprint;
+    }
+    return _idempotencyKey!;
   }
 }
 
