@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/notification_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/endna_widgets.dart';
@@ -10,6 +14,7 @@ import '../../catalog/presentation/cubit/catalog_cubit.dart';
 import '../../commission_wallet/domain/entities/commission_wallet.dart';
 import '../../commission_wallet/presentation/cubit/commission_wallet_cubit.dart';
 import '../../orders/domain/entities/order_entities.dart';
+import '../../notifications/presentation/cubit/notification_cubit.dart';
 import '../../orders/presentation/cubit/orders_cubit.dart';
 
 class RestaurantShell extends StatefulWidget {
@@ -22,6 +27,49 @@ class RestaurantShell extends StatefulWidget {
 class _RestaurantShellState extends State<RestaurantShell> {
   int _index = 0;
   bool? _isOpenOverride;
+  Timer? _pendingAlertTimer;
+  Set<String> _pendingOrderIds = {};
+
+  @override
+  void dispose() {
+    _pendingAlertTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncPendingAlerts(List<EndnaOrder> orders) {
+    final pending = orders
+        .where((order) => order.status == OrderStatus.pending)
+        .toList();
+    final ids = pending.map((order) => order.id).toSet();
+    final hasNewPending = ids.difference(_pendingOrderIds).isNotEmpty;
+    _pendingOrderIds = ids;
+
+    if (pending.isEmpty) {
+      _pendingAlertTimer?.cancel();
+      _pendingAlertTimer = null;
+      return;
+    }
+
+    if (hasNewPending) _alertPending(pending.first);
+    _pendingAlertTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {
+      final state = context.read<OrdersCubit>().state;
+      if (state is OrdersLoaded) {
+        final currentPending = state.orders
+            .where((order) => order.status == OrderStatus.pending)
+            .firstOrNull;
+        if (currentPending != null) _alertPending(currentPending);
+      }
+    });
+  }
+
+  void _alertPending(EndnaOrder order) {
+    HapticFeedback.heavyImpact();
+    SystemSound.play(SystemSoundType.alert);
+    NotificationService.instance.showPendingOrderAlert(
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,36 +83,81 @@ class _RestaurantShellState extends State<RestaurantShell> {
       const _RestaurantSettingsPage(),
     ];
 
-    return Scaffold(
-      body: SafeArea(
-        child: IndexedStack(index: _index, children: pages),
+    return BlocListener<OrdersCubit, OrdersState>(
+      listenWhen: (previous, current) => current is OrdersLoaded,
+      listener: (context, state) {
+        if (state is OrdersLoaded) _syncPendingAlerts(state.orders);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: IndexedStack(index: _index, children: pages),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Badge(
+                smallSize: 9,
+                child: Icon(Icons.receipt_long_outlined),
+              ),
+              selectedIcon: Icon(Icons.receipt_long),
+              label: 'الطلبات',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.restaurant_menu_outlined),
+              selectedIcon: Icon(Icons.restaurant_menu),
+              label: 'المنيو',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon: Icon(Icons.account_balance_wallet),
+              label: 'الرصيد',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront),
+              label: 'المطعم',
+            ),
+          ],
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Badge(smallSize: 9, child: Icon(Icons.receipt_long_outlined)),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'الطلبات',
+    );
+  }
+}
+
+class _NotificationReadinessBanner extends StatelessWidget {
+  const _NotificationReadinessBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<NotificationCubit, NotificationState>(
+      builder: (context, state) {
+        if (state is NotificationRegistered) {
+          return const SizedBox.shrink();
+        }
+        final denied = state is NotificationPermissionDenied;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: EndnaAlert(
+            title: denied ? 'إشعارات الطلبات مقفولة' : 'بنجهز إشعارات الطلبات',
+            message: denied
+                ? 'فعّل الإشعارات واسمح للتطبيق بالعمل في الخلفية عشان ما يفوتكش طلب جديد.'
+                : 'استنى لحظات لحد ما الجهاز يتسجل لاستقبال الطلبات. لو الرسالة فضلت موجودة، فعّل الإشعارات من إعدادات الهاتف.',
+            tone: denied ? StatusTone.danger : StatusTone.warning,
+            icon: Icons.notifications_active_outlined,
+            actionLabel: denied ? 'فتح إعدادات الإشعارات' : 'تفعيل الإشعارات',
+            onAction: () async {
+              final cubit = context.read<NotificationCubit>();
+              if (denied) {
+                await cubit.openNotificationSettings();
+              } else {
+                await cubit.enableNotifications();
+              }
+            },
           ),
-          NavigationDestination(
-            icon: Icon(Icons.restaurant_menu_outlined),
-            selectedIcon: Icon(Icons.restaurant_menu),
-            label: 'المنيو',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'الرصيد',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront),
-            label: 'المطعم',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -112,6 +205,7 @@ class _RestaurantOrdersPage extends StatelessWidget {
           style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 14),
+        const _NotificationReadinessBanner(),
         Card(
           child: SwitchListTile(
             value: isOpen,

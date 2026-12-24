@@ -108,12 +108,16 @@ class EndnaAlert extends StatelessWidget {
     required this.message,
     this.tone = StatusTone.info,
     this.icon = Icons.info_outline,
+    this.actionLabel,
+    this.onAction,
   });
 
   final String title;
   final String message;
   final StatusTone tone;
   final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +173,10 @@ class EndnaAlert extends StatelessWidget {
                   message,
                   style: TextStyle(color: foreground, height: 1.55),
                 ),
+                if (actionLabel != null && onAction != null) ...[
+                  const SizedBox(height: 10),
+                  FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+                ],
               ],
             ),
           ),

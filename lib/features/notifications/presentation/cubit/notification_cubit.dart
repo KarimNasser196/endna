@@ -22,6 +22,10 @@ final class NotificationRegistered extends NotificationState {
   const NotificationRegistered();
 }
 
+final class NotificationPermissionDenied extends NotificationState {
+  const NotificationPermissionDenied();
+}
+
 final class NotificationError extends NotificationState {
   const NotificationError(this.failure);
   final Failure failure;
@@ -50,8 +54,30 @@ class NotificationCubit extends Cubit<NotificationState> {
     _appRole = appRole;
     await _tokenSubscription?.cancel();
     _tokenSubscription = _notificationService.onToken.listen(_registerToken);
+    if (_notificationService.isInitialized &&
+        !_notificationService.permissionGranted) {
+      emit(const NotificationPermissionDenied());
+    }
     final token = _notificationService.latestToken;
     if (token != null) await _registerToken(token);
+  }
+
+  Future<void> enableNotifications() async {
+    final granted = await _notificationService.requestPermissionAndRegister();
+    if (!granted) {
+      emit(const NotificationPermissionDenied());
+      return;
+    }
+    if (_notificationService.isInitialized &&
+        !_notificationService.permissionGranted) {
+      emit(const NotificationPermissionDenied());
+    }
+    final token = _notificationService.latestToken;
+    if (token != null) await _registerToken(token);
+  }
+
+  Future<void> openNotificationSettings() {
+    return _notificationService.openNotificationSettings();
   }
 
   Future<void> stop() async {

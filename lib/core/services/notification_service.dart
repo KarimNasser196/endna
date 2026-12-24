@@ -25,9 +25,14 @@ class NotificationService {
 
   bool _initialized = false;
   String? _latestToken;
+  AuthorizationStatus? _permissionStatus;
 
   String? get latestToken => _latestToken;
   bool get isInitialized => _initialized;
+  AuthorizationStatus? get permissionStatus => _permissionStatus;
+  bool get permissionGranted =>
+      _permissionStatus == AuthorizationStatus.authorized ||
+      _permissionStatus == AuthorizationStatus.provisional;
 
   Stream<String> get onToken {
     return Stream.multi((controller) {
@@ -62,7 +67,12 @@ class NotificationService {
       );
 
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      final permissionSettings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      _permissionStatus = permissionSettings.authorizationStatus;
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
@@ -90,6 +100,59 @@ class NotificationService {
       // be retried on the next launch or after the user signs in again.
       if (kDebugMode) debugPrint('FCM initialization failed: $error');
     }
+  }
+
+  Future<bool> requestPermissionAndRegister() async {
+    if (kIsWeb || !AppConfig.enableFirebase) return false;
+    try {
+      await Firebase.initializeApp();
+      final messaging = FirebaseMessaging.instance;
+      final settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      _permissionStatus = settings.authorizationStatus;
+      if (!permissionGranted) return false;
+      await messaging.register();
+      return true;
+    } catch (error) {
+      if (kDebugMode) debugPrint('FCM permission request failed: $error');
+      return false;
+    }
+  }
+
+  Future<void> openNotificationSettings() async {
+    if (kIsWeb) return;
+    await _localNotifications.openAppNotificationSettings();
+  }
+
+  Future<void> showPendingOrderAlert({
+    required String orderNumber,
+    required String orderId,
+  }) async {
+    if (kIsWeb) return;
+    const androidDetails = AndroidNotificationDetails(
+      'endna_orders',
+      'طلبات عندنا',
+      channelDescription: 'تنبيهات الطلبات وحالة الدفع',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      category: AndroidNotificationCategory.message,
+      visibility: NotificationVisibility.public,
+      fullScreenIntent: true,
+    );
+    await _localNotifications.show(
+      id:
+          900000 +
+          (int.tryParse(orderNumber) ?? orderId.hashCode.abs() % 100000),
+      title: 'طلب جديد مستني ردك',
+      body: 'طلب #$orderNumber لسه ما اتقبلش أو اترفض',
+      notificationDetails: const NotificationDetails(android: androidDetails),
+      payload: orderId,
+    );
   }
 
   void _handleToken(String token) {
