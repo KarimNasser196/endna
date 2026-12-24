@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Endna Customer",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_customer.dart",
+      "args": ["--flavor", "customer"]
+    },
+    {
+      "name": "Endna Restaurant",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_restaurant.dart",
+      "args": ["--flavor", "restaurant"]
+    },
+    {
+      "name": "Endna Admin Web",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_admin.dart",
+      "deviceId": "chrome"
+    }
+  ]
+}

@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/di/injection_container.dart';
+import '../core/theme/app_theme.dart';
+import '../features/admin/presentation/admin_shell.dart';
+import '../features/admin/presentation/cubit/admin_cubit.dart';
+import '../features/auth/domain/entities/app_user.dart';
+import '../features/auth/presentation/auth_page.dart';
+import '../features/auth/presentation/cubit/auth_cubit.dart';
+import '../features/cart/presentation/cubit/cart_cubit.dart';
+import '../features/catalog/presentation/cubit/catalog_cubit.dart';
+import '../features/commission_wallet/presentation/cubit/commission_wallet_cubit.dart';
+import '../core/services/notification_service.dart';
+import '../features/customer/presentation/customer_shell.dart';
+import '../features/notifications/presentation/cubit/notification_cubit.dart';
+import '../features/orders/presentation/cubit/orders_cubit.dart';
+import '../features/restaurant/presentation/restaurant_shell.dart';
+import 'app_role.dart';
+
+class EndnaApp extends StatelessWidget {
+  const EndnaApp({super.key, required this.role});
+
+  final AppRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: role.title,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (_) => sl<AuthCubit>()..load()),
+          BlocProvider(create: (_) => sl<CatalogCubit>()..load()),
+          BlocProvider(create: (_) => sl<CartCubit>()),
+          BlocProvider(create: (_) => sl<OrdersCubit>()),
+          BlocProvider(create: (_) => sl<CommissionWalletCubit>()),
+          BlocProvider(create: (_) => sl<NotificationCubit>()),
+          BlocProvider(create: (_) => sl<AdminCubit>()),
+        ],
+        child: _AuthGate(role: role),
+      ),
+    );
+  }
+}
+
+class _AuthGate extends StatefulWidget {
+  const _AuthGate({required this.role});
+
+  final AppRole role;
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  StreamSubscription<Map<String, String>>? _notificationSubscription;
+
+  AppRole get role => widget.role;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationSubscription = NotificationService
+        .instance
+        .onNotificationOpened
+        .listen((_) {
+          if (!mounted) return;
+          context.read<OrdersCubit>().load();
+          context.read<CatalogCubit>().load();
+          if (role == AppRole.admin) context.read<AdminCubit>().load();
+          if (role == AppRole.restaurant) {
+            final restaurantId = context
+                .read<AuthCubit>()
+                .currentUser
+                ?.restaurantId;
+            context.read<CommissionWalletCubit>().load(restaurantId ?? '');
+          }
+        });
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<AuthCubit, AuthState>(
+      listenWhen: (previous, current) =>
+          current is AuthAuthenticated || current is AuthUnauthenticated,
+      listener: (context, state) {
+        if (state is AuthAuthenticated) {
+          context.read<NotificationCubit>().start(
+            user: state.user,
+            appRole: role,
+          );
+        } else if (state is AuthUnauthenticated) {
+          context.read<NotificationCubit>().stop();
+        }
+        context.read<CatalogCubit>().load();
+        context.read<OrdersCubit>().load();
+        if (state is AuthAuthenticated) {
+          if (state.user.role == UserRole.restaurantOwner) {
+            context.read<CommissionWalletCubit>().load(
+              state.user.restaurantId ?? '',
+            );
+          }
+          if (state.user.role == UserRole.admin) {
+            context.read<AdminCubit>().load();
+          }
+        }
+      },
+      builder: (context, state) {
+        if (role == AppRole.customer) {
+          return const CustomerShell();
+        }
+
+        return switch (state) {
+          AuthInitial() || AuthLoading() => const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
+          AuthUnauthenticated() => AuthPage(
+            title: role == AppRole.restaurant ? 'دخول المطاعم' : 'دخول الأدمن',
+          ),
+          AuthAuthenticated(:final user) => _authorizedShell(context, user),
+        };
+      },
+    );
+  }
+
+  Widget _authorizedShell(BuildContext context, AppUser user) {
+    final allowed = switch (role) {
+      AppRole.customer => true,
+      AppRole.restaurant => user.role == UserRole.restaurantOwner,
+      AppRole.admin => user.role == UserRole.admin,
+    };
+
+    if (!allowed) {
+      return _BlockedPage(
+        title: 'الحساب ده مش مخصص للتطبيق ده',
+        message:
+            'أنت مسجل كـ${user.role.label}. سجل خروج وادخل بحساب ${role == AppRole.restaurant ? 'صاحب مطعم' : 'أدمن'}.',
+      );
+    }
+
+    if (role == AppRole.restaurant && user.restaurantId == null) {
+      return const _BlockedPage(
+        title: 'لسه مفيش مطعم مربوط بحسابك',
+        message:
+            'الأدمن لازم ينشئ المطعم ويربطه بحسابك قبل ما تقدر تستقبل طلبات.',
+      );
+    }
+
+    return switch (role) {
+      AppRole.customer => const CustomerShell(),
+      AppRole.restaurant => const RestaurantShell(),
+      AppRole.admin => const AdminShell(),
+    };
+  }
+}
+
+class _BlockedPage extends StatelessWidget {
+  const _BlockedPage({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.lock_outline, size: 54),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(message, textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => context.read<AuthCubit>().signOut(),
+                  child: const Text('تسجيل خروج'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
