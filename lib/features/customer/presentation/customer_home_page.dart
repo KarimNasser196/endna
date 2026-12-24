@@ -8,6 +8,7 @@ import '../../catalog/domain/entities/catalog_entities.dart';
 import '../../catalog/presentation/cubit/catalog_cubit.dart';
 import '../../../core/widgets/endna_widgets.dart';
 import '../../cart/presentation/cubit/cart_cubit.dart';
+import '../../addresses/presentation/cubit/address_cubit.dart';
 import '../../auth/presentation/cubit/auth_cubit.dart';
 import '../../orders/presentation/cubit/orders_cubit.dart';
 import 'restaurant_menu_page.dart';
@@ -22,6 +23,8 @@ class CustomerHomePage extends StatefulWidget {
 class _CustomerHomePageState extends State<CustomerHomePage> {
   String _category = 'الكل';
   String _query = '';
+  bool _openOnly = false;
+  String _sort = 'الأقرب والأسرع';
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +70,27 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       final matchesQuery =
           _query.isEmpty ||
           restaurant.name.contains(_query) ||
-          restaurant.description.contains(_query);
-      return matchesCategory && matchesQuery;
+          restaurant.description.contains(_query) ||
+          catalog
+              .menuFor(restaurant.id)
+              .any((item) => item.name.contains(_query));
+      return matchesCategory &&
+          matchesQuery &&
+          (!_openOnly || restaurant.isOpen);
     }).toList();
+    restaurants.sort((a, b) {
+      return switch (_sort) {
+        'الأعلى تقييمًا' => b.rating.compareTo(a.rating),
+        'أقل رسوم توصيل' => a.deliveryFeePiasters.compareTo(
+          b.deliveryFeePiasters,
+        ),
+        _ =>
+          (int.tryParse(a.estimatedMinutes.split('-').first.trim()) ?? 999)
+              .compareTo(
+                int.tryParse(b.estimatedMinutes.split('-').first.trim()) ?? 999,
+              ),
+      };
+    });
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
@@ -175,7 +196,29 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             },
           ),
         ),
-        const SectionTitle(title: 'مطاعم البلد', actionLabel: 'الأقرب والأسرع'),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilterChip(
+              label: const Text('مفتوح دلوقتي'),
+              selected: _openOnly,
+              onSelected: (value) => setState(() => _openOnly = value),
+            ),
+            for (final sort in [
+              'الأقرب والأسرع',
+              'الأعلى تقييمًا',
+              'أقل رسوم توصيل',
+            ])
+              ChoiceChip(
+                label: Text(sort),
+                selected: _sort == sort,
+                onSelected: (_) => setState(() => _sort = sort),
+              ),
+          ],
+        ),
+        const SectionTitle(title: 'مطاعم البلد'),
         if (restaurants.isEmpty)
           const Card(
             child: Padding(
@@ -209,6 +252,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
             BlocProvider.value(value: context.read<CartCubit>()),
             BlocProvider.value(value: context.read<OrdersCubit>()),
             BlocProvider.value(value: context.read<AuthCubit>()),
+            BlocProvider.value(value: context.read<AddressCubit>()),
           ],
           child: RestaurantMenuPage(
             restaurant: restaurant,

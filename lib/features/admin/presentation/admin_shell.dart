@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -221,7 +222,10 @@ class _AdminContent extends StatelessWidget {
           2 => _RestaurantsTable(snapshot: snapshot),
           3 => _PaymentsSection(snapshot: snapshot),
           4 => _BalancesSection(snapshot: snapshot),
-          _ => _PlaceholderSection(title: _title),
+          5 => _OffersSection(snapshot: snapshot),
+          6 => _ReviewsComplaintsSection(snapshot: snapshot),
+          7 => _ReportsSection(snapshot: snapshot),
+          _ => _SettingsSection(snapshot: snapshot),
         },
       ],
     );
@@ -309,7 +313,9 @@ class _Overview extends StatelessWidget {
                     _Intervention(
                       icon: Icons.schedule,
                       tone: StatusTone.warning,
-                      title: 'طلب #1048 بانتظار مراجعة تحويل',
+                      title: snapshot.pendingPayments == 0
+                          ? 'مفيش تحويلات معلقة'
+                          : '${snapshot.pendingPayments} تحويل بانتظار مراجعة المطعم',
                       message: 'المطعم لسه ما أكدش استلام المحفظة.',
                     ),
                     _Intervention(
@@ -568,6 +574,7 @@ class _RestaurantsTable extends StatelessWidget {
             DataColumn(label: Text('رسوم التوصيل')),
             DataColumn(label: Text('الحد الأدنى')),
             DataColumn(label: Text('محفظة الاستلام')),
+            DataColumn(label: Text('إجراء')),
           ],
           rows: snapshot.catalog.restaurants
               .map(
@@ -585,6 +592,43 @@ class _RestaurantsTable extends StatelessWidget {
                     DataCell(
                       Text(
                         '${restaurant.walletProvider.label} · ${restaurant.walletNumber}',
+                      ),
+                    ),
+                    DataCell(
+                      PopupMenuButton<String>(
+                        tooltip: 'حالة المطعم',
+                        onSelected: (status) async {
+                          final failure = await context
+                              .read<AdminCubit>()
+                              .setRestaurantStatus(
+                                restaurantId: restaurant.id,
+                                status: status,
+                                commissionRateBps: restaurant.commissionRateBps,
+                              );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                failure?.message ?? 'تم تحديث حالة المطعم',
+                              ),
+                            ),
+                          );
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'approved',
+                            child: Text('اعتماد'),
+                          ),
+                          PopupMenuItem(
+                            value: 'pending',
+                            child: Text('قيد المراجعة'),
+                          ),
+                          PopupMenuItem(
+                            value: 'suspended',
+                            child: Text('تعليق'),
+                          ),
+                          PopupMenuItem(value: 'rejected', child: Text('رفض')),
+                        ],
                       ),
                     ),
                   ],
@@ -711,6 +755,8 @@ class _BalancesSection extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
+        _TopupsSection(snapshot: snapshot),
+        const SizedBox(height: 16),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(19),
@@ -749,30 +795,330 @@ class _BalancesSection extends StatelessWidget {
   }
 }
 
-class _PlaceholderSection extends StatelessWidget {
-  const _PlaceholderSection({required this.title});
-  final String title;
+class _TopupsSection extends StatelessWidget {
+  const _TopupsSection({required this.snapshot});
+  final AdminSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final topups = snapshot.operations.topups;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(19),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'طلبات شحن رصيد العمولة',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 10),
+            if (topups.isEmpty)
+              const Text('مفيش طلبات شحن لسه.')
+            else
+              ...topups.map(
+                (topup) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '${topup.restaurantName} · ${Money.format(topup.amountPiasters)}',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: Text(
+                    'الحالة: ${topup.status} · المرسل: ${topup.senderWalletNumber ?? '-'} · المرجع: ${topup.transactionReference ?? '-'}',
+                  ),
+                  trailing: topup.status == 'pending'
+                      ? Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed: () => _review(context, topup.id, true),
+                              child: const Text('اعتماد'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _review(context, topup.id, false),
+                              child: const Text('رفض'),
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _review(BuildContext context, String id, bool approve) async {
+    final failure = await context.read<AdminCubit>().reviewTopup(
+      id: id,
+      approve: approve,
+      rejectionReason: approve ? null : 'لم يتم التأكد من وصول التحويل',
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failure?.message ?? (approve ? 'تم اعتماد الشحن' : 'تم رفض الشحن'),
+        ),
+      ),
+    );
+  }
+}
+
+class _OffersSection extends StatelessWidget {
+  const _OffersSection({required this.snapshot});
+  final AdminSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    if (snapshot.operations.offers.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Text('مفيش عروض لسه.'),
+        ),
+      );
+    }
+    return Column(
+      children: snapshot.operations.offers
+          .map(
+            (offer) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(17),
+                  title: Text(
+                    offer.title,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: Text(
+                    '${offer.restaurantName} · ${offer.status}\n${offer.description}',
+                  ),
+                  isThreeLine: true,
+                  trailing: offer.status == 'pending'
+                      ? Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed: () => _review(context, offer.id, true),
+                              child: const Text('اعتماد'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _review(context, offer.id, false),
+                              child: const Text('رفض'),
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> _review(BuildContext context, String id, bool approve) async {
+    final failure = await context.read<AdminCubit>().reviewOffer(
+      id: id,
+      approve: approve,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failure?.message ?? (approve ? 'تم اعتماد العرض' : 'تم رفض العرض'),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReviewsComplaintsSection extends StatelessWidget {
+  const _ReviewsComplaintsSection({required this.snapshot});
+  final AdminSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'الشكاوى',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 10),
+        if (snapshot.operations.complaints.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(22),
+              child: Text('مفيش شكاوى لسه.'),
+            ),
+          )
+        else
+          ...snapshot.operations.complaints.map(
+            (complaint) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  title: Text(
+                    complaint.subject,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: Text('${complaint.status}\n${complaint.details}'),
+                  isThreeLine: true,
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (status) => context
+                        .read<AdminCubit>()
+                        .updateComplaint(id: complaint.id, status: status),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'open', child: Text('مفتوحة')),
+                      PopupMenuItem(
+                        value: 'in_review',
+                        child: Text('قيد المراجعة'),
+                      ),
+                      PopupMenuItem(value: 'resolved', child: Text('اتحلت')),
+                      PopupMenuItem(value: 'closed', child: Text('مقفولة')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 22),
+        const Text(
+          'التقييمات',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 10),
+        if (snapshot.operations.reviews.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(22),
+              child: Text('مفيش تقييمات لسه.'),
+            ),
+          )
+        else
+          ...snapshot.operations.reviews.map(
+            (review) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  leading: CircleAvatar(child: Text('${review.rating}')),
+                  title: Text(
+                    review.comment.isEmpty ? 'بدون تعليق' : review.comment,
+                  ),
+                  subtitle: Text(review.isHidden ? 'مخفي' : 'ظاهر للعملاء'),
+                  trailing: OutlinedButton(
+                    onPressed: () => context.read<AdminCubit>().setReviewHidden(
+                      id: review.id,
+                      hidden: !review.isHidden,
+                    ),
+                    child: Text(review.isHidden ? 'إظهار' : 'إخفاء'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ReportsSection extends StatelessWidget {
+  const _ReportsSection({required this.snapshot});
+  final AdminSnapshot snapshot;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.all(22),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 8),
             const Text(
-              'القسم ده داخل الهيكل، وهيتكمل في مرحلته بعد ربط Supabase والصلاحيات.',
-              style: TextStyle(color: AppColors.muted, height: 1.7),
+              'تقارير الطلبات',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'إجمالي الطلبات: ${snapshot.orders.length} · النشطة: ${snapshot.activeOrders} · المبيعات المتسلمة: ${Money.format(snapshot.salesPiasters)} · العمولة: ${Money.format(snapshot.commissionPiasters)}',
+              style: const TextStyle(height: 1.7),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () async {
+                final buffer = StringBuffer(
+                  'order_number,restaurant,customer,total_piasters,commission_piasters,status,payment_status,created_at\n',
+                );
+                for (final order in snapshot.orders) {
+                  buffer.writeln(
+                    '${order.orderNumber},"${order.restaurant.name}","${order.customerName}",${order.totalPiasters},${order.commissionPiasters},${order.status.name},${order.paymentStatus.name},${order.createdAt.toIso8601String()}',
+                  );
+                }
+                await Clipboard.setData(ClipboardData(text: buffer.toString()));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('اتنسخ تقرير CSV. الصقه في ملف أو Excel.'),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.table_view_outlined),
+              label: const Text('نسخ تقرير CSV'),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.snapshot});
+  final AdminSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(22),
+            child: Text(
+              'إعدادات التشغيل الحالية: عمولة 5% من قيمة الأكل، مهلة دفع المحفظة 15 دقيقة، ومهلة رد المطعم 10 دقائق. تغيير القيم دي يتم من إعدادات كل مطعم أو تحديث النظام بعد اعتمادها.',
+              style: TextStyle(height: 1.7),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'طلبات حذف الحساب',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 10),
+        if (snapshot.operations.deletionRequests.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(22),
+              child: Text('مفيش طلبات حذف حساب لسه.'),
+            ),
+          )
+        else
+          ...snapshot.operations.deletionRequests.map(
+            (request) => Card(
+              child: ListTile(
+                title: Text('مستخدم ${request.userId}'),
+                subtitle: Text('${request.status} · ${request.reason ?? ''}'),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

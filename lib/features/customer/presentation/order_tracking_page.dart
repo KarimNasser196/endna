@@ -1,8 +1,10 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/utils/money.dart';
 import '../../orders/domain/entities/order_entities.dart';
+import '../../orders/presentation/cubit/orders_cubit.dart';
 import '../../../core/widgets/endna_widgets.dart';
 
 class OrderTrackingPage extends StatelessWidget {
@@ -12,6 +14,19 @@ class OrderTrackingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return BlocBuilder<OrdersCubit, OrdersState>(
+      builder: (context, state) {
+        final liveOrder = switch (state) {
+          OrdersLoaded(:final orders) =>
+            orders.where((item) => item.id == order.id).firstOrNull ?? order,
+          _ => order,
+        };
+        return _build(context, liveOrder);
+      },
+    );
+  }
+
+  Widget _build(BuildContext context, EndnaOrder order) {
     final paymentTone = switch (order.paymentStatus) {
       PaymentStatus.paid || PaymentStatus.collected => StatusTone.success,
       PaymentStatus.paymentRejected ||
@@ -133,21 +148,203 @@ class OrderTrackingPage extends StatelessWidget {
               Expanded(
                 child: FilledButton.tonal(
                   onPressed: order.status == OrderStatus.pending
-                      ? () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'الإلغاء قبل قبول المطعم، ولو دفعت هيظهر الاسترداد هنا',
-                            ),
-                          ),
-                        )
+                      ? () => _cancel(context, order)
                       : null,
                   child: const Text('إلغاء الطلب'),
                 ),
               ),
             ],
           ),
+          if (order.paymentStatus == PaymentStatus.refundPending) ...[
+            const SizedBox(height: 14),
+            EndnaAlert(
+              title: 'الاسترداد لسه معلق',
+              message: 'المطعم لازم يرجع المبلغ لرقم المحفظة اللي حوّلت منه. أول ما يبعت مرجع الاسترداد هنطلب منك تأكيد الاستلام.',
+              tone: StatusTone.warning,
+              icon: Icons.assignment_return_outlined,
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _complaint(context, order),
+                  icon: const Icon(Icons.support_agent_outlined),
+                  label: const Text('مساعدة / شكوى'),
+                ),
+              ),
+              if (order.status == OrderStatus.delivered) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => _review(context, order),
+                    icon: const Icon(Icons.star_outline),
+                    label: const Text('قيّم الطلب'),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  Future<void> _cancel(BuildContext context, EndnaOrder order) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إلغاء الطلب؟'),
+        content: const Text(
+          'تقدر تلغي قبل قبول المطعم. لو كنت حوّلت بالمحفظة، هيبقى فيه استرداد معلق لحد ما المطعم يرجع المبلغ وتؤكد الاستلام.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('إلغاء الطلب'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final updated = await context.read<OrdersCubit>().updateStatus(
+      orderId: order.id,
+      status: OrderStatus.cancelled,
+      reason: 'العميل ألغى قبل قبول المطعم',
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          updated == null ? 'معرفناش نلغي الطلب' : 'تم إلغاء الطلب',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _review(BuildContext context, EndnaOrder order) async {
+    var rating = 5;
+    final commentController = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('قيّم تجربتك'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var value = 1; value <= 5; value++)
+                    IconButton(
+                      onPressed: () => setState(() => rating = value),
+                      icon: Icon(
+                        value <= rating ? Icons.star : Icons.star_border,
+                        color: const Color(0xFFF59E0B),
+                      ),
+                    ),
+                ],
+              ),
+              TextField(
+                controller: commentController,
+                decoration: const InputDecoration(labelText: 'تعليق اختياري'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('تخطي'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('إرسال التقييم'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (submitted != true || !context.mounted) return;
+    final success = await context.read<OrdersCubit>().createReview(
+      orderId: order.id,
+      rating: rating,
+      comment: commentController.text.trim(),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success ? 'شكرًا لتقييمك' : 'معرفناش نبعت التقييم'),
+      ),
+    );
+  }
+
+  Future<void> _complaint(BuildContext context, EndnaOrder order) async {
+    final detailsController = TextEditingController();
+    var subject = 'مشكلة في الطلب';
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('مساعدة وشكوى'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: subject,
+                items: const [
+                  DropdownMenuItem(
+                    value: 'مشكلة في الطلب',
+                    child: Text('مشكلة في الطلب'),
+                  ),
+                  DropdownMenuItem(value: 'تأخير', child: Text('تأخير')),
+                  DropdownMenuItem(value: 'صنف ناقص', child: Text('صنف ناقص')),
+                  DropdownMenuItem(value: 'جودة', child: Text('جودة')),
+                  DropdownMenuItem(
+                    value: 'دفع أو استرداد',
+                    child: Text('دفع أو استرداد'),
+                  ),
+                ],
+                onChanged: (value) =>
+                    setState(() => subject = value ?? subject),
+                decoration: const InputDecoration(labelText: 'نوع المشكلة'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: detailsController,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'اكتب التفاصيل'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('إرسال'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (submitted != true || !context.mounted) return;
+    final success = await context.read<OrdersCubit>().createComplaint(
+      orderId: order.id,
+      restaurantId: order.restaurant.id,
+      subject: subject,
+      details: detailsController.text.trim(),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(success ? 'وصلتنا شكواك' : 'معرفناش نبعت الشكوى')),
     );
   }
 

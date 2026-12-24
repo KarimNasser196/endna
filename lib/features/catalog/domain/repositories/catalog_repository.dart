@@ -11,4 +11,15 @@ abstract interface class CatalogRepository {
     required String menuItemId,
     required bool isAvailable,
   });
+
+  Future<ApiResult<void>> saveMenuItem({
+    String? id,
+    required String restaurantId,
+    required String categoryName,
+    required String name,
+    required String description,
+    required int pricePiasters,
+    required bool isAvailable,
+  });
+  Future<ApiResult<void>> deleteMenuItem(String id);
 }

@@ -34,6 +34,9 @@ class AuthCubit extends Cubit<AuthState> {
     required this._signOut,
     required this._resetPassword,
     required this._updatePassword,
+    required this._signInWithGoogle,
+    required this._updateProfile,
+    required this._requestAccountDeletion,
   }) : super(const AuthInitial());
 
   final GetCurrentUser _getCurrentUser;
@@ -42,6 +45,9 @@ class AuthCubit extends Cubit<AuthState> {
   final SignOut _signOut;
   final ResetPassword _resetPassword;
   final UpdatePassword _updatePassword;
+  final SignInWithGoogle _signInWithGoogle;
+  final UpdateProfile _updateProfile;
+  final RequestAccountDeletion _requestAccountDeletion;
 
   AppUser? get currentUser => switch (state) {
     AuthAuthenticated(:final user) => user,
@@ -97,6 +103,40 @@ class AuthCubit extends Cubit<AuthState> {
         return false;
       },
     );
+  }
+
+  Future<void> refresh() async {
+    final result = await _getCurrentUser();
+    result.fold(
+      onSuccess: (user) => emit(
+        user == null ? const AuthUnauthenticated() : AuthAuthenticated(user),
+      ),
+      onFailure: (_) {},
+    );
+  }
+
+  Future<Failure?> signInWithGoogle() async {
+    final result = await _signInWithGoogle();
+    return result.failureOrNull;
+  }
+
+  Future<Failure?> updateProfile({
+    required String fullName,
+    required String phone,
+  }) async {
+    final result = await _updateProfile(fullName: fullName, phone: phone);
+    return result.fold(
+      onSuccess: (user) {
+        emit(AuthAuthenticated(user));
+        return null;
+      },
+      onFailure: (failure) => failure,
+    );
+  }
+
+  Future<Failure?> requestAccountDeletion(String? reason) async {
+    final result = await _requestAccountDeletion(reason);
+    return result.failureOrNull;
   }
 
   Future<void> signOut() async {

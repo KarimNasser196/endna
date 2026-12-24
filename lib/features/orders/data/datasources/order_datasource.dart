@@ -9,6 +9,7 @@ abstract interface class OrderDataSource {
     required String senderWalletNumber,
     required String transactionReference,
     String? receiptPath,
+    String? receiptSha256,
   });
 
   Future<EndnaOrder> updateOrderStatus({
@@ -16,5 +17,22 @@ abstract interface class OrderDataSource {
     required OrderStatus status,
     PaymentStatus? paymentStatus,
     String? reason,
+  });
+
+  Future<void> confirmRefund({required String orderId, required bool received});
+  Future<void> markRefundSent({
+    required String orderId,
+    required String refundReference,
+  });
+  Future<void> createReview({
+    required String orderId,
+    required int rating,
+    required String comment,
+  });
+  Future<void> createComplaint({
+    required String? orderId,
+    required String? restaurantId,
+    required String subject,
+    required String details,
   });
 }

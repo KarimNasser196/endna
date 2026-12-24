@@ -81,4 +81,38 @@ class AuthRepositoryImpl implements AuthRepository {
       return ApiFailure(mapSupabaseFailure(error));
     }
   }
+
+  @override
+  Future<ApiResult<void>> signInWithGoogle() async {
+    try {
+      await _dataSource.signInWithGoogle();
+      return const ApiSuccess(null);
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
+
+  @override
+  Future<ApiResult<AppUser>> updateProfile({
+    required String fullName,
+    required String phone,
+  }) async {
+    try {
+      return ApiSuccess(
+        await _dataSource.updateProfile(fullName: fullName, phone: phone),
+      );
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
+
+  @override
+  Future<ApiResult<void>> requestAccountDeletion(String? reason) async {
+    try {
+      await _dataSource.requestAccountDeletion(reason);
+      return const ApiSuccess(null);
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
 }

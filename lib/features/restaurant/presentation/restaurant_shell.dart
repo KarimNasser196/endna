@@ -1,15 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/di/injection_container.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/receipt_upload_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/endna_widgets.dart';
 import '../../auth/presentation/cubit/auth_cubit.dart';
+import '../../catalog/domain/entities/catalog_entities.dart';
 import '../../catalog/presentation/cubit/catalog_cubit.dart';
 import '../../commission_wallet/domain/entities/commission_wallet.dart';
 import '../../commission_wallet/presentation/cubit/commission_wallet_cubit.dart';
@@ -162,7 +166,7 @@ class _NotificationReadinessBanner extends StatelessWidget {
   }
 }
 
-class _RestaurantOrdersPage extends StatelessWidget {
+class _RestaurantOrdersPage extends StatefulWidget {
   const _RestaurantOrdersPage({
     required this.isOpenOverride,
     required this.onOpenChanged,
@@ -170,6 +174,13 @@ class _RestaurantOrdersPage extends StatelessWidget {
 
   final bool? isOpenOverride;
   final ValueChanged<bool> onOpenChanged;
+
+  @override
+  State<_RestaurantOrdersPage> createState() => _RestaurantOrdersPageState();
+}
+
+class _RestaurantOrdersPageState extends State<_RestaurantOrdersPage> {
+  String _tab = 'جديدة';
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +207,7 @@ class _RestaurantOrdersPage extends StatelessWidget {
             .firstOrNull,
       _ => null,
     };
-    final isOpen = isOpenOverride ?? restaurant?.isOpen ?? false;
+    final isOpen = widget.isOpenOverride ?? restaurant?.isOpen ?? false;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
       children: [
@@ -212,7 +223,7 @@ class _RestaurantOrdersPage extends StatelessWidget {
             onChanged: restaurantId == null
                 ? null
                 : (value) async {
-                    onOpenChanged(value);
+                    widget.onOpenChanged(value);
                     final success = await context
                         .read<CatalogCubit>()
                         .setRestaurantOpen(
@@ -260,8 +271,18 @@ class _RestaurantOrdersPage extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'جديدة', label: Text('جديدة')),
+            ButtonSegment(value: 'جارية', label: Text('جارية')),
+            ButtonSegment(value: 'منتهية', label: Text('منتهية')),
+          ],
+          selected: {_tab},
+          onSelectionChanged: (value) => setState(() => _tab = value.first),
+        ),
         const SectionTitle(title: 'الطلبات'),
-        if (orders.isEmpty)
+        if (_filtered(orders).isEmpty)
           const Card(
             child: Padding(
               padding: EdgeInsets.all(24),
@@ -269,7 +290,7 @@ class _RestaurantOrdersPage extends StatelessWidget {
             ),
           )
         else
-          ...orders.map(
+          ..._filtered(orders).map(
             (order) => Padding(
               padding: const EdgeInsets.only(bottom: 13),
               child: _RestaurantOrderCard(order: order),
@@ -277,6 +298,26 @@ class _RestaurantOrdersPage extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  List<EndnaOrder> _filtered(List<EndnaOrder> orders) {
+    return orders.where((order) {
+      return switch (_tab) {
+        'جديدة' => order.status == OrderStatus.pending,
+        'جارية' => const {
+          OrderStatus.accepted,
+          OrderStatus.preparing,
+          OrderStatus.outForDelivery,
+        }.contains(order.status),
+        _ => const {
+          OrderStatus.delivered,
+          OrderStatus.rejected,
+          OrderStatus.cancelled,
+          OrderStatus.expired,
+          OrderStatus.failedDelivery,
+        }.contains(order.status),
+      };
+    }).toList();
   }
 
   Widget _stat(String label, String value) {
@@ -339,7 +380,7 @@ class _RestaurantOrderCard extends StatelessWidget {
             ),
             const SizedBox(height: 7),
             Text(
-              '${order.customerName} · ${order.customerPhone}\n${order.address}',
+              '${order.customerName} · ${order.customerPhone}\n${order.deliveryArea ?? ''} · ${order.address}${order.landmark == null ? '' : '\nعلامة مميزة: ${order.landmark}'}',
               style: const TextStyle(color: AppColors.muted, height: 1.6),
             ),
             const Divider(height: 26),
@@ -410,12 +451,59 @@ class _RestaurantOrderCard extends StatelessWidget {
             ] else
               _nextAction(context),
             const SizedBox(height: 9),
-            OutlinedButton.icon(
-              onPressed: () =>
-                  launchUrl(Uri.parse('tel:${order.customerPhone}')),
-              icon: const Icon(Icons.call_outlined),
-              label: const Text('اتصل بالعميل'),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        launchUrl(Uri.parse('tel:${order.customerPhone}')),
+                    icon: const Icon(Icons.call_outlined),
+                    label: const Text('اتصل بالعميل'),
+                  ),
+                ),
+                if (order.deliveryLatitude != null &&
+                    order.deliveryLongitude != null) ...[
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => launchUrl(
+                        Uri.parse(
+                          'https://www.google.com/maps/search/?api=1&query=${order.deliveryLatitude},${order.deliveryLongitude}',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('افتح الموقع'),
+                    ),
+                  ),
+                ],
+              ],
             ),
+            if (order.status == OrderStatus.pending && !needsPaymentReview) ...[
+              const SizedBox(height: 9),
+              OutlinedButton(
+                onPressed: () => _reject(context),
+                child: const Text('رفض الطلب'),
+              ),
+            ],
+            if (const {
+              OrderStatus.accepted,
+              OrderStatus.preparing,
+              OrderStatus.outForDelivery,
+            }.contains(order.status)) ...[
+              const SizedBox(height: 9),
+              OutlinedButton(
+                onPressed: () => _failedDelivery(context),
+                child: const Text('فشل التوصيل'),
+              ),
+            ],
+            if (order.paymentStatus == PaymentStatus.refundPending) ...[
+              const SizedBox(height: 9),
+              FilledButton.tonal(
+                onPressed: () => _markRefund(context),
+                child: const Text('رجّعت المبلغ — سجل مرجع الاسترداد'),
+              ),
+            ],
           ],
         ),
       ),
@@ -461,6 +549,103 @@ class _RestaurantOrderCard extends StatelessWidget {
     };
   }
 
+  Future<void> _reject(BuildContext context) async {
+    final reason = await _chooseReason(context, 'سبب رفض الطلب', const [
+      'صنف خلص النهارده',
+      'ضغط طلبات',
+      'المطعم هيقفل',
+      'خارج نطاق التوصيل',
+      'مشكلة في الدفع',
+    ]);
+    if (reason == null || !context.mounted) return;
+    await _update(
+      context,
+      OrderStatus.rejected,
+      reason: reason,
+      message: 'تم رفض الطلب وإبلاغ العميل',
+    );
+  }
+
+  Future<void> _failedDelivery(BuildContext context) async {
+    final reason = await _chooseReason(context, 'سبب فشل التوصيل', const [
+      'العميل لا يرد',
+      'العنوان غير واضح',
+      'العميل رفض الاستلام',
+      'عطل أو حادث',
+      'خطأ من المطعم',
+    ]);
+    if (reason == null || !context.mounted) return;
+    await _update(
+      context,
+      OrderStatus.failedDelivery,
+      reason: reason,
+      message: 'تم تسجيل فشل التوصيل ومراجعة العمولة',
+    );
+  }
+
+  Future<String?> _chooseReason(
+    BuildContext context,
+    String title,
+    List<String> reasons,
+  ) {
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(title),
+        children: reasons
+            .map(
+              (reason) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, reason),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(reason),
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
+  Future<void> _markRefund(BuildContext context) async {
+    final controller = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تسجيل الاسترداد'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: 'مرجع تحويل الاسترداد'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تم الإرسال'),
+          ),
+        ],
+      ),
+    );
+    if (submitted != true || !context.mounted) return;
+    final success = await context.read<OrdersCubit>().markRefundSent(
+      orderId: order.id,
+      refundReference: controller.text.trim(),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'تم تسجيل الاسترداد وبانتظار تأكيد العميل'
+              : 'معرفناش نسجل الاسترداد',
+        ),
+      ),
+    );
+  }
+
   Future<void> _update(
     BuildContext context,
     OrderStatus status, {
@@ -501,6 +686,12 @@ class _RestaurantMenuPage extends StatelessWidget {
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () => _editItem(context),
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة صنف جديد'),
+              ),
+              const SizedBox(height: 14),
               ...catalog
                   .menuFor(
                     context.read<AuthCubit>().currentUser?.restaurantId ?? '',
@@ -518,14 +709,24 @@ class _RestaurantMenuPage extends StatelessWidget {
                           subtitle: Text(
                             '${item.category} · ${Money.format(item.effectivePricePiasters)}',
                           ),
-                          trailing: Switch(
-                            value: item.isAvailable,
-                            onChanged: (value) => context
-                                .read<CatalogCubit>()
-                                .setMenuItemAvailability(
-                                  menuItemId: item.id,
-                                  isAvailable: value,
-                                ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'تعديل الصنف',
+                                onPressed: () => _editItem(context, item: item),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              Switch(
+                                value: item.isAvailable,
+                                onChanged: (value) => context
+                                    .read<CatalogCubit>()
+                                    .setMenuItemAvailability(
+                                      menuItemId: item.id,
+                                      isAvailable: value,
+                                    ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -533,13 +734,107 @@ class _RestaurantMenuPage extends StatelessWidget {
                   ),
               const EndnaAlert(
                 title: 'إدارة المنيو',
-                message: 'تقدر توقف صنف خلص النهارده من المفتاح اللي جنبه، والتعديل بيتحفظ في Supabase.',
+                message: 'تقدر تضيف وتعدل الأصناف والأسعار والتصنيفات، أو توقف صنف خلص النهارده. كل تعديل بيتحفظ في Supabase.',
                 tone: StatusTone.info,
               ),
             ],
           ),
         };
       },
+    );
+  }
+}
+
+extension _RestaurantMenuActions on _RestaurantMenuPage {
+  Future<void> _editItem(BuildContext context, {MenuItem? item}) async {
+    final nameController = TextEditingController(text: item?.name ?? '');
+    final categoryController = TextEditingController(
+      text: item?.category ?? 'المنيو',
+    );
+    final descriptionController = TextEditingController(
+      text: item?.description ?? '',
+    );
+    final priceController = TextEditingController(
+      text: item == null ? '' : '${item.pricePiasters ~/ 100}',
+    );
+    var isAvailable = item?.isAvailable ?? true;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text(item == null ? 'إضافة صنف' : 'تعديل صنف'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'اسم الصنف'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: categoryController,
+                  decoration: const InputDecoration(labelText: 'التصنيف'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descriptionController,
+                  decoration: const InputDecoration(labelText: 'الوصف'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: priceController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'السعر بالجنيه'),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: isAvailable,
+                  onChanged: (value) => setState(() => isAvailable = value),
+                  title: const Text('متاح للطلب'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (item != null)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, 'delete'),
+                child: const Text(
+                  'حذف',
+                  style: TextStyle(color: Color(0xFFDC2626)),
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 'save'),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    final cubit = context.read<CatalogCubit>();
+    final success = action == 'delete'
+        ? await cubit.deleteMenuItem(item!.id)
+        : await cubit.saveMenuItem(
+            id: item?.id,
+            restaurantId:
+                context.read<AuthCubit>().currentUser?.restaurantId ?? '',
+            categoryName: categoryController.text.trim(),
+            name: nameController.text.trim(),
+            description: descriptionController.text.trim(),
+            pricePiasters:
+                (int.tryParse(priceController.text.trim()) ?? 0) * 100,
+            isAvailable: isAvailable,
+          );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(success ? 'تم حفظ المنيو' : 'معرفناش نحفظ الصنف')),
     );
   }
 }
@@ -675,63 +970,109 @@ class _CommissionWalletPage extends StatelessWidget {
     final amountController = TextEditingController(text: '200');
     final senderController = TextEditingController();
     final referenceController = TextEditingController();
+    Uint8List? receiptBytes;
+    String? receiptName;
 
     final submitted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('شحن رصيد العمولة'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'حوّل مبلغ الشحن لرقم محفظة الأدمن، وبعدين اكتب بيانات التحويل. الرصيد هيزيد بعد اعتماد الأدمن.',
-                style: TextStyle(height: 1.6),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'مبلغ الشحن بالجنيه',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('شحن رصيد العمولة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'حوّل مبلغ الشحن لرقم محفظة الأدمن، وبعدين اكتب بيانات التحويل. الرصيد هيزيد بعد اعتماد الأدمن.',
+                  style: TextStyle(height: 1.6),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: senderController,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'رقم المحفظة المرسل منها',
+                const SizedBox(height: 14),
+                TextField(
+                  controller: amountController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'مبلغ الشحن بالجنيه',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: referenceController,
-                decoration: const InputDecoration(labelText: 'مرجع العملية'),
-              ),
-            ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: senderController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'رقم المحفظة المرسل منها',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: referenceController,
+                  decoration: const InputDecoration(labelText: 'مرجع العملية'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await ImagePicker().pickImage(
+                      source: ImageSource.gallery,
+                      maxWidth: 1600,
+                      imageQuality: 82,
+                    );
+                    if (picked == null) return;
+                    final bytes = await picked.readAsBytes();
+                    setState(() {
+                      receiptBytes = bytes;
+                      receiptName = picked.name;
+                    });
+                  },
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(
+                    receiptName == null
+                        ? 'إرفاق صورة الإيصال (اختياري)'
+                        : 'تم إرفاق الإيصال',
+                  ),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('إرسال طلب الشحن'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('إرسال طلب الشحن'),
-          ),
-        ],
       ),
     );
 
     if (submitted != true || !context.mounted) return;
+    String? receiptPath;
+    if (receiptBytes != null) {
+      try {
+        final uploaded = await sl<ReceiptUploadService>().uploadTopupReceipt(
+          restaurantId:
+              context.read<AuthCubit>().currentUser?.restaurantId ?? '',
+          bytes: receiptBytes!,
+          fileName: receiptName ?? 'receipt.jpg',
+        );
+        receiptPath = uploaded.path;
+      } catch (_) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('معرفناش نرفع صورة الإيصال')),
+        );
+        return;
+      }
+    }
+    if (!context.mounted) return;
     final amount = int.tryParse(amountController.text.trim()) ?? 0;
     final success = await context.read<CommissionWalletCubit>().requestTopup(
       restaurantId: context.read<AuthCubit>().currentUser?.restaurantId ?? '',
       amountPiasters: amount * 100,
       senderWalletNumber: senderController.text.trim(),
       transactionReference: referenceController.text.trim(),
+      receiptPath: receiptPath,
     );
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

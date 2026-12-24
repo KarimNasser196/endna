@@ -25,6 +25,15 @@ double rowDouble(SupabaseRow row, String key, [double fallback = 0]) {
   };
 }
 
+double? rowNullableDouble(SupabaseRow row, String key) {
+  final value = row[key];
+  return switch (value) {
+    num() => value.toDouble(),
+    String() => double.tryParse(value),
+    _ => null,
+  };
+}
+
 String rowString(SupabaseRow row, String key, [String fallback = '']) {
   final value = row[key];
   return value == null ? fallback : value.toString();

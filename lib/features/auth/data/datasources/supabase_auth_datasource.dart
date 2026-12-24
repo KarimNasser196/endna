@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/data/supabase_helpers.dart';
@@ -16,6 +17,12 @@ abstract interface class AuthDataSource {
   Future<void> signOut();
   Future<void> resetPassword(String email);
   Future<void> updatePassword(String password);
+  Future<void> signInWithGoogle();
+  Future<AppUser> updateProfile({
+    required String fullName,
+    required String phone,
+  });
+  Future<void> requestAccountDeletion(String? reason);
 }
 
 class SupabaseAuthDataSource implements AuthDataSource {
@@ -80,7 +87,10 @@ class SupabaseAuthDataSource implements AuthDataSource {
 
   @override
   Future<void> resetPassword(String email) {
-    return _client.auth.resetPasswordForEmail(email.trim());
+    return _client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: kIsWeb ? Uri.base.origin : 'com.endna.app://login-callback',
+    );
   }
 
   @override
@@ -96,6 +106,33 @@ class SupabaseAuthDataSource implements AuthDataSource {
       await _client.auth.exchangeCodeForSession(code);
     }
     await _client.auth.updateUser(UserAttributes(password: password));
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: kIsWeb ? Uri.base.origin : 'com.endna.app://login-callback',
+    );
+  }
+
+  @override
+  Future<AppUser> updateProfile({
+    required String fullName,
+    required String phone,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw const AuthFailure();
+    await _client
+        .from('profiles')
+        .update({'full_name': fullName.trim(), 'phone': phone.trim()})
+        .eq('id', user.id);
+    return _fetchProfile(user);
+  }
+
+  @override
+  Future<void> requestAccountDeletion(String? reason) async {
+    await _client.rpc('request_account_deletion', params: {'p_reason': reason});
   }
 
   Future<AppUser> _fetchProfile(User user) async {

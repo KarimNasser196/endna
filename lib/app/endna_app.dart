@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/di/injection_container.dart';
 import '../core/theme/app_theme.dart';
+import '../features/addresses/presentation/cubit/address_cubit.dart';
 import '../features/admin/presentation/admin_shell.dart';
 import '../features/admin/presentation/cubit/admin_cubit.dart';
 import '../features/auth/domain/entities/app_user.dart';
@@ -45,6 +46,7 @@ class EndnaApp extends StatelessWidget {
       home: MultiBlocProvider(
         providers: [
           BlocProvider(create: (_) => sl<AuthCubit>()..load()),
+          BlocProvider(create: (_) => sl<AddressCubit>()),
           BlocProvider(create: (_) => sl<CatalogCubit>()..load()),
           BlocProvider(create: (_) => sl<CartCubit>()),
           BlocProvider(create: (_) => sl<OrdersCubit>()),
@@ -99,14 +101,20 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       _onRealtimeChange,
     );
     _pollingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      if (_isForeground) _refreshAll(silent: true);
+      if (_isForeground) {
+        context.read<AuthCubit>().refresh();
+        _refreshAll(silent: true);
+      }
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
-    if (_isForeground) _refreshAll(silent: true);
+    if (_isForeground) {
+      context.read<AuthCubit>().refresh();
+      _refreshAll(silent: true);
+    }
   }
 
   void _onRealtimeChange(RealtimeTable table) {
@@ -213,6 +221,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
         }
         context.read<CatalogCubit>().load();
         context.read<OrdersCubit>().load();
+        context.read<AddressCubit>().load(silent: true);
         if (state is AuthAuthenticated) {
           if (state.user.role == UserRole.restaurantOwner) {
             context.read<CommissionWalletCubit>().load(
@@ -235,6 +244,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           ),
           AuthUnauthenticated() => AuthPage(
             title: role == AppRole.restaurant ? 'دخول المطاعم' : 'دخول الأدمن',
+            allowGoogle: false,
           ),
           AuthAuthenticated(:final user) => _authorizedShell(context, user),
         };

@@ -59,6 +59,9 @@ class EndnaOrder extends Equatable {
     required this.commissionPiasters,
     required this.createdAt,
     this.landmark,
+    this.deliveryArea,
+    this.deliveryLatitude,
+    this.deliveryLongitude,
     this.senderWalletNumber,
     this.transactionReference,
     this.rejectReason,
@@ -72,6 +75,9 @@ class EndnaOrder extends Equatable {
   final String customerPhone;
   final String address;
   final String? landmark;
+  final String? deliveryArea;
+  final double? deliveryLatitude;
+  final double? deliveryLongitude;
   final OrderStatus status;
   final PaymentMethod paymentMethod;
   final PaymentStatus paymentStatus;
@@ -100,6 +106,9 @@ class EndnaOrder extends Equatable {
       customerPhone: customerPhone,
       address: address,
       landmark: landmark,
+      deliveryArea: deliveryArea,
+      deliveryLatitude: deliveryLatitude,
+      deliveryLongitude: deliveryLongitude,
       status: status ?? this.status,
       paymentMethod: paymentMethod,
       paymentStatus: paymentStatus ?? this.paymentStatus,
@@ -127,6 +136,9 @@ class CreateOrderParams extends Equatable {
     required this.paymentMethod,
     required this.idempotencyKey,
     this.landmark,
+    this.deliveryArea = 'إنشاص الرمل',
+    this.deliveryLatitude,
+    this.deliveryLongitude,
   });
 
   final Cart cart;
@@ -134,6 +146,9 @@ class CreateOrderParams extends Equatable {
   final String customerPhone;
   final String address;
   final String? landmark;
+  final String deliveryArea;
+  final double? deliveryLatitude;
+  final double? deliveryLongitude;
   final PaymentMethod paymentMethod;
   final String idempotencyKey;
 

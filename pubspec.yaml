@@ -44,6 +44,11 @@ dependencies:
   uuid: ^4.7.0
   url_launcher: ^6.3.3
   get_it: ^9.3.0
+  geolocator: ^14.0.1
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  image_picker: ^1.2.4
+  crypto: ^3.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter

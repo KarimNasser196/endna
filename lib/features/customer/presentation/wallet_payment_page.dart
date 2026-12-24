@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/di/injection_container.dart';
+import '../../../core/services/receipt_upload_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
 import '../../orders/domain/entities/order_entities.dart';
@@ -28,6 +32,9 @@ class _WalletPaymentPageState extends State<WalletPaymentPage> {
   final _referenceController = TextEditingController();
   late int _secondsLeft;
   Timer? _timer;
+  Uint8List? _receiptBytes;
+  String? _receiptName;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -211,19 +218,23 @@ class _WalletPaymentPageState extends State<WalletPaymentPage> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: () => _showMessage(
-                      'صورة الإيصال اختيارية، والمطعم هيتأكد من محفظته قبل القبول',
-                    ),
+                    onPressed: _pickReceipt,
                     icon: const Icon(Icons.receipt_long_outlined),
-                    label: const Text('إرفاق صورة الإيصال'),
+                    label: Text(
+                      _receiptName == null
+                          ? 'إرفاق صورة الإيصال (اختياري)'
+                          : 'تم إرفاق الإيصال: $_receiptName',
+                    ),
                   ),
                   const SizedBox(height: 14),
                   FilledButton(
-                    onPressed: _submit,
+                    onPressed: _submitting ? null : _submit,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.green,
                     ),
-                    child: const Text('حوّلت — أرسل للمطعم'),
+                    child: Text(
+                      _submitting ? 'جاري الإرسال…' : 'حوّلت — أرسل للمطعم',
+                    ),
                   ),
                 ],
               ),
@@ -268,16 +279,56 @@ class _WalletPaymentPageState extends State<WalletPaymentPage> {
     if (mounted) _showMessage(message);
   }
 
+  Future<void> _pickReceipt() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 82,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > 5 * 1024 * 1024) {
+      _showMessage('صورة الإيصال أكبر من 5 ميجا. اختار صورة أصغر.');
+      return;
+    }
+    setState(() {
+      _receiptBytes = bytes;
+      _receiptName = picked.name;
+    });
+  }
+
   Future<void> _submit() async {
     if (_senderController.text.trim().length < 11) {
       _showMessage('اكتب رقم المحفظة اللي حوّلت منها صح');
       return;
     }
+    setState(() => _submitting = true);
+    UploadedReceipt? receipt;
+    try {
+      if (_receiptBytes != null) {
+        receipt = await sl<ReceiptUploadService>().uploadOrderReceipt(
+          orderId: widget.order.id,
+          bytes: _receiptBytes!,
+          fileName: _receiptName ?? 'receipt.jpg',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _submitting = false);
+        _showMessage('معرفناش نرفع صورة الإيصال. جرّب تاني.');
+      }
+      return;
+    }
+    if (!mounted) return;
     final updatedOrder = await context.read<OrdersCubit>().submitPayment(
       orderId: widget.order.id,
       senderWalletNumber: _senderController.text.trim(),
       transactionReference: _referenceController.text.trim(),
+      receiptPath: receipt?.path,
+      receiptSha256: receipt?.sha256,
     );
+    if (mounted) setState(() => _submitting = false);
     if (!mounted) return;
     if (updatedOrder == null) {
       _showMessage('معرفناش نبعت تأكيد الدفع. جرّب تاني.');

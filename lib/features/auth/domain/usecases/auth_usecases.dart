@@ -52,3 +52,25 @@ class UpdatePassword {
   Future<ApiResult<void>> call(String password) =>
       _repository.updatePassword(password);
 }
+
+class SignInWithGoogle {
+  const SignInWithGoogle(this._repository);
+  final AuthRepository _repository;
+  Future<ApiResult<void>> call() => _repository.signInWithGoogle();
+}
+
+class UpdateProfile {
+  const UpdateProfile(this._repository);
+  final AuthRepository _repository;
+  Future<ApiResult<AppUser>> call({
+    required String fullName,
+    required String phone,
+  }) => _repository.updateProfile(fullName: fullName, phone: phone);
+}
+
+class RequestAccountDeletion {
+  const RequestAccountDeletion(this._repository);
+  final AuthRepository _repository;
+  Future<ApiResult<void>> call(String? reason) =>
+      _repository.requestAccountDeletion(reason);
+}

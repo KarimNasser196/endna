@@ -43,6 +43,19 @@ class _FakeAuthRepository implements AuthRepository {
   @override
   Future<ApiResult<void>> updatePassword(String password) async =>
       const ApiSuccess(null);
+
+  @override
+  Future<ApiResult<void>> signInWithGoogle() async => const ApiSuccess(null);
+
+  @override
+  Future<ApiResult<AppUser>> updateProfile({
+    required String fullName,
+    required String phone,
+  }) => signIn(email: 'customer@example.com', password: 'password');
+
+  @override
+  Future<ApiResult<void>> requestAccountDeletion(String? reason) async =>
+      const ApiSuccess(null);
 }
 
 void main() {
@@ -58,6 +71,9 @@ void main() {
             signOut: SignOut(repository),
             resetPassword: ResetPassword(repository),
             updatePassword: UpdatePassword(repository),
+            signInWithGoogle: SignInWithGoogle(repository),
+            updateProfile: UpdateProfile(repository),
+            requestAccountDeletion: RequestAccountDeletion(repository),
           ),
           child: const AuthPage(),
         ),

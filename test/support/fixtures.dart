@@ -120,6 +120,7 @@ class FakeOrderDataSource implements OrderDataSource {
     required String senderWalletNumber,
     required String transactionReference,
     String? receiptPath,
+    String? receiptSha256,
   }) async {
     final order = _orders.firstWhere((item) => item.id == orderId);
     return order.copyWith(
@@ -139,4 +140,31 @@ class FakeOrderDataSource implements OrderDataSource {
     final order = _orders.firstWhere((item) => item.id == orderId);
     return order.copyWith(status: status, paymentStatus: paymentStatus);
   }
+
+  @override
+  Future<void> confirmRefund({
+    required String orderId,
+    required bool received,
+  }) async {}
+
+  @override
+  Future<void> markRefundSent({
+    required String orderId,
+    required String refundReference,
+  }) async {}
+
+  @override
+  Future<void> createReview({
+    required String orderId,
+    required int rating,
+    required String comment,
+  }) async {}
+
+  @override
+  Future<void> createComplaint({
+    required String? orderId,
+    required String? restaurantId,
+    required String subject,
+    required String details,
+  }) async {}
 }

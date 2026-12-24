@@ -49,4 +49,40 @@ class CatalogRepositoryImpl implements CatalogRepository {
       return ApiFailure(mapSupabaseFailure(error));
     }
   }
+
+  @override
+  Future<ApiResult<void>> saveMenuItem({
+    String? id,
+    required String restaurantId,
+    required String categoryName,
+    required String name,
+    required String description,
+    required int pricePiasters,
+    required bool isAvailable,
+  }) async {
+    try {
+      await _dataSource.saveMenuItem(
+        id: id,
+        restaurantId: restaurantId,
+        categoryName: categoryName,
+        name: name,
+        description: description,
+        pricePiasters: pricePiasters,
+        isAvailable: isAvailable,
+      );
+      return const ApiSuccess(null);
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
+
+  @override
+  Future<ApiResult<void>> deleteMenuItem(String id) async {
+    try {
+      await _dataSource.deleteMenuItem(id);
+      return const ApiSuccess(null);
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
 }

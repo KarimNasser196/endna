@@ -6,9 +6,14 @@ import '../../../core/widgets/endna_widgets.dart';
 import 'cubit/auth_cubit.dart';
 
 class AuthPage extends StatefulWidget {
-  const AuthPage({super.key, this.title = 'أهلًا بيك في عندنا'});
+  const AuthPage({
+    super.key,
+    this.title = 'أهلًا بيك في عندنا',
+    this.allowGoogle = true,
+  });
 
   final String title;
+  final bool allowGoogle;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -156,6 +161,19 @@ class _AuthPageState extends State<AuthPage> {
                                         : 'تسجيل دخول',
                                   ),
                                 ),
+                                if (widget.allowGoogle) ...[
+                                  const SizedBox(height: 12),
+                                  OutlinedButton.icon(
+                                    onPressed: loading ? null : _google,
+                                    icon: const Icon(
+                                      Icons.g_mobiledata,
+                                      size: 28,
+                                    ),
+                                    label: const Text(
+                                      'المتابعة باستخدام Google',
+                                    ),
+                                  ),
+                                ],
                                 if (!_isSignUp)
                                   TextButton(
                                     onPressed: loading ? null : _resetPassword,
@@ -225,6 +243,15 @@ class _AuthPageState extends State<AuthPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _google() async {
+    final failure = await context.read<AuthCubit>().signInWithGoogle();
+    if (!mounted) return;
+    if (failure != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failure.message)));
+    }
   }
 
   Future<void> _submit() async {

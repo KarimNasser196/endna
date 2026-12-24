@@ -36,12 +36,20 @@ class OrdersCubit extends Cubit<OrdersState> {
     required this._createOrder,
     required this._submitWalletPayment,
     required this._updateOrderStatus,
+    required this._confirmRefund,
+    required this._markRefundSent,
+    required this._createReview,
+    required this._createComplaint,
   }) : super(const OrdersInitial());
 
   final GetOrders _getOrders;
   final CreateOrder _createOrder;
   final SubmitWalletPayment _submitWalletPayment;
   final UpdateOrderStatus _updateOrderStatus;
+  final ConfirmRefund _confirmRefund;
+  final MarkRefundSent _markRefundSent;
+  final CreateReview _createReview;
+  final CreateComplaint _createComplaint;
 
   Future<void> load({bool silent = false}) async {
     if (!silent) emit(const OrdersLoading());
@@ -86,12 +94,14 @@ class OrdersCubit extends Cubit<OrdersState> {
     required String senderWalletNumber,
     required String transactionReference,
     String? receiptPath,
+    String? receiptSha256,
   }) async {
     final result = await _submitWalletPayment(
       orderId: orderId,
       senderWalletNumber: senderWalletNumber,
       transactionReference: transactionReference,
       receiptPath: receiptPath,
+      receiptSha256: receiptSha256,
     );
     return result.fold(
       onSuccess: (order) {
@@ -127,6 +137,55 @@ class OrdersCubit extends Cubit<OrdersState> {
         return null;
       },
     );
+  }
+
+  Future<bool> confirmRefund({
+    required String orderId,
+    required bool received,
+  }) async {
+    final result = await _confirmRefund(orderId: orderId, received: received);
+    if (result.isSuccess) await load(silent: true);
+    return result.isSuccess;
+  }
+
+  Future<bool> markRefundSent({
+    required String orderId,
+    required String refundReference,
+  }) async {
+    final result = await _markRefundSent(
+      orderId: orderId,
+      refundReference: refundReference,
+    );
+    if (result.isSuccess) await load(silent: true);
+    return result.isSuccess;
+  }
+
+  Future<bool> createReview({
+    required String orderId,
+    required int rating,
+    required String comment,
+  }) async {
+    final result = await _createReview(
+      orderId: orderId,
+      rating: rating,
+      comment: comment,
+    );
+    return result.isSuccess;
+  }
+
+  Future<bool> createComplaint({
+    required String? orderId,
+    required String? restaurantId,
+    required String subject,
+    required String details,
+  }) async {
+    final result = await _createComplaint(
+      orderId: orderId,
+      restaurantId: restaurantId,
+      subject: subject,
+      details: details,
+    );
+    return result.isSuccess;
   }
 
   void _replace(EndnaOrder updated) {

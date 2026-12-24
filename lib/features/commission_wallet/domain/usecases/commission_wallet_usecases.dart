@@ -20,12 +20,14 @@ class RequestCommissionTopup {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   }) {
     return _repository.requestTopup(
       restaurantId: restaurantId,
       amountPiasters: amountPiasters,
       senderWalletNumber: senderWalletNumber,
       transactionReference: transactionReference,
+      receiptPath: receiptPath,
     );
   }
 }

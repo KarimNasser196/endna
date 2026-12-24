@@ -53,12 +53,14 @@ class CommissionWalletCubit extends Cubit<CommissionWalletState> {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   }) async {
     final result = await _requestCommissionTopup(
       restaurantId: restaurantId,
       amountPiasters: amountPiasters,
       senderWalletNumber: senderWalletNumber,
       transactionReference: transactionReference,
+      receiptPath: receiptPath,
     );
     return result.fold(
       onSuccess: (wallet) {

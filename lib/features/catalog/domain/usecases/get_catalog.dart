@@ -33,3 +33,31 @@ class SetMenuItemAvailability {
     isAvailable: isAvailable,
   );
 }
+
+class SaveMenuItem {
+  const SaveMenuItem(this._repository);
+  final CatalogRepository _repository;
+  Future<ApiResult<void>> call({
+    String? id,
+    required String restaurantId,
+    required String categoryName,
+    required String name,
+    required String description,
+    required int pricePiasters,
+    required bool isAvailable,
+  }) => _repository.saveMenuItem(
+    id: id,
+    restaurantId: restaurantId,
+    categoryName: categoryName,
+    name: name,
+    description: description,
+    pricePiasters: pricePiasters,
+    isAvailable: isAvailable,
+  );
+}
+
+class DeleteMenuItem {
+  const DeleteMenuItem(this._repository);
+  final CatalogRepository _repository;
+  Future<ApiResult<void>> call(String id) => _repository.deleteMenuItem(id);
+}

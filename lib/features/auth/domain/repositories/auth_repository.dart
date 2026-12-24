@@ -16,4 +16,10 @@ abstract interface class AuthRepository {
   Future<ApiResult<void>> signOut();
   Future<ApiResult<void>> resetPassword(String email);
   Future<ApiResult<void>> updatePassword(String password);
+  Future<ApiResult<void>> signInWithGoogle();
+  Future<ApiResult<AppUser>> updateProfile({
+    required String fullName,
+    required String phone,
+  });
+  Future<ApiResult<void>> requestAccountDeletion(String? reason);
 }

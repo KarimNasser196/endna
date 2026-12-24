@@ -4,6 +4,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../addresses/domain/entities/customer_address.dart';
+import '../../addresses/presentation/address_picker_page.dart';
+import '../../addresses/presentation/cubit/address_cubit.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../auth/presentation/cubit/auth_cubit.dart';
 import '../../orders/domain/entities/order_entities.dart';
@@ -30,6 +33,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
   PaymentMethod _paymentMethod = PaymentMethod.wallet;
   bool _submitting = false;
   bool _prefilledFromProfile = false;
+  String _areaName = 'إنشاص الرمل';
+  double? _latitude;
+  double? _longitude;
+  String? _selectedAddressId;
+  bool _saveAddress = true;
+  bool _isDefaultAddress = false;
+  String _addressLabel = 'البيت';
 
   @override
   void didChangeDependencies() {
@@ -162,6 +172,75 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           ),
                         ),
                         const SizedBox(height: 14),
+                        BlocBuilder<AddressCubit, AddressState>(
+                          builder: (context, addressState) {
+                            final addresses = switch (addressState) {
+                              AddressLoaded(:final addresses) => addresses,
+                              _ => const <CustomerAddress>[],
+                            };
+                            if (addresses.isEmpty) {
+                              return const EndnaAlert(
+                                title: 'حدد عنوانك مرة واحدة',
+                                message: 'استخدم GPS أو الخريطة، وهنحفظ العنوان بعد تسجيل الدخول عشان تختاره بسرعة المرة الجاية.',
+                                icon: Icons.location_on_outlined,
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'هنوصل على أنهي عنوان؟',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                                const SizedBox(height: 9),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final address in addresses)
+                                      ChoiceChip(
+                                        label: Text(
+                                          address.isDefault
+                                              ? '${address.label} · الأساسي'
+                                              : address.label,
+                                        ),
+                                        selected:
+                                            _selectedAddressId == address.id,
+                                        onSelected: (_) =>
+                                            _applyAddress(address),
+                                      ),
+                                    ActionChip(
+                                      avatar: const Icon(Icons.add, size: 18),
+                                      label: const Text('عنوان آخر'),
+                                      onPressed: _pickAddress,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        OutlinedButton.icon(
+                          onPressed: _pickAddress,
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('حدد الموقع على الخريطة أو GPS'),
+                        ),
+                        if (_latitude != null && _longitude != null) ...[
+                          const SizedBox(height: 8),
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle,
+                                color: AppColors.green,
+                                size: 19,
+                              ),
+                              SizedBox(width: 7),
+                              Text('تم تحديد نقطة التوصيل على الخريطة'),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 14),
                         TextFormField(
                           controller: _nameController,
                           decoration: const InputDecoration(labelText: 'الاسم'),
@@ -196,6 +275,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             labelText: 'علامة مميزة (اختياري)',
                             hintText: 'مثال: البيت اللي قدامه شجرة كبيرة',
                           ),
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _saveAddress,
+                          onChanged: (value) =>
+                              setState(() => _saveAddress = value ?? false),
+                          title: const Text('احفظ العنوان ده لطلباتي الجاية'),
+                          subtitle: Text('اسم العنوان: $_addressLabel'),
                         ),
                       ],
                     ),
@@ -275,6 +362,39 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
+  void _applyAddress(CustomerAddress address) {
+    setState(() {
+      _selectedAddressId = address.id;
+      _addressLabel = address.label;
+      _areaName = address.areaName;
+      _latitude = address.latitude;
+      _longitude = address.longitude;
+      _isDefaultAddress = address.isDefault;
+      _nameController.text = address.recipientName;
+      _phoneController.text = address.phone;
+      _addressController.text = address.address;
+      _landmarkController.text = address.landmark ?? '';
+    });
+  }
+
+  Future<void> _pickAddress() async {
+    final result = await Navigator.of(context).push<AddressPickerResult>(
+      MaterialPageRoute(builder: (_) => const AddressPickerPage()),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _selectedAddressId = null;
+      _addressLabel = result.label;
+      _areaName = result.areaName;
+      _latitude = result.latitude;
+      _longitude = result.longitude;
+      _isDefaultAddress = result.isDefault;
+      _addressController.text = result.address;
+      _landmarkController.text = result.landmark ?? '';
+      _saveAddress = true;
+    });
+  }
+
   String? _required(String? value) {
     if (value == null || value.trim().isEmpty) return 'الحقل ده مطلوب';
     return null;
@@ -302,6 +422,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
         }
       }
     }
+    await context.read<AddressCubit>().load(silent: true);
+    if (!mounted) return;
+    if (_saveAddress) {
+      await context.read<AddressCubit>().save(
+        CustomerAddress(
+          id: _selectedAddressId,
+          label: _addressLabel,
+          recipientName: _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
+          areaName: _areaName,
+          address: _addressController.text.trim(),
+          landmark: _landmarkController.text.trim().isEmpty
+              ? null
+              : _landmarkController.text.trim(),
+          latitude: _latitude,
+          longitude: _longitude,
+          isDefault: _isDefaultAddress,
+        ),
+      );
+      if (!mounted) return;
+    }
     setState(() => _submitting = true);
 
     final order = await context.read<OrdersCubit>().create(
@@ -314,6 +455,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ? null
             : _landmarkController.text.trim(),
         paymentMethod: _paymentMethod,
+        deliveryArea: _areaName,
+        deliveryLatitude: _latitude,
+        deliveryLongitude: _longitude,
         idempotencyKey: const Uuid().v4(),
       ),
     );

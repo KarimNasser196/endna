@@ -54,6 +54,9 @@ class SupabaseOrderDataSource implements OrderDataSource {
             ? 'wallet'
             : 'cash',
         'p_idempotency_key': params.idempotencyKey,
+        'p_delivery_area': params.deliveryArea,
+        'p_delivery_latitude': params.deliveryLatitude,
+        'p_delivery_longitude': params.deliveryLongitude,
       },
     );
     return _fetchOrder(_rpcOrderId(result));
@@ -65,6 +68,7 @@ class SupabaseOrderDataSource implements OrderDataSource {
     required String senderWalletNumber,
     required String transactionReference,
     String? receiptPath,
+    String? receiptSha256,
   }) async {
     await _client.rpc(
       'submit_wallet_payment',
@@ -73,7 +77,7 @@ class SupabaseOrderDataSource implements OrderDataSource {
         'p_sender_wallet_number': senderWalletNumber,
         'p_transaction_reference': transactionReference,
         'p_receipt_path': receiptPath,
-        'p_receipt_sha256': null,
+        'p_receipt_sha256': receiptSha256,
       },
     );
     return _fetchOrder(orderId);
@@ -149,6 +153,76 @@ class SupabaseOrderDataSource implements OrderDataSource {
     return _fetchOrder(orderId);
   }
 
+  @override
+  Future<void> confirmRefund({
+    required String orderId,
+    required bool received,
+  }) async {
+    final refund = await _client
+        .from('refunds')
+        .select('id')
+        .eq('order_id', orderId)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .single();
+    await _client.rpc(
+      'customer_confirm_refund',
+      params: {'p_refund_id': refund['id'], 'p_received': received},
+    );
+  }
+
+  @override
+  Future<void> markRefundSent({
+    required String orderId,
+    required String refundReference,
+  }) async {
+    final refund = await _client
+        .from('refunds')
+        .select('id')
+        .eq('order_id', orderId)
+        .order('created_at', ascending: false)
+        .limit(1)
+        .single();
+    await _client.rpc(
+      'restaurant_mark_refund_sent',
+      params: {
+        'p_refund_id': refund['id'],
+        'p_refund_reference': refundReference,
+      },
+    );
+  }
+
+  @override
+  Future<void> createReview({
+    required String orderId,
+    required int rating,
+    required String comment,
+  }) async {
+    await _client.rpc(
+      'create_review',
+      params: {'p_order_id': orderId, 'p_rating': rating, 'p_comment': comment},
+    );
+  }
+
+  @override
+  Future<void> createComplaint({
+    required String? orderId,
+    required String? restaurantId,
+    required String subject,
+    required String details,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw const AuthException('AUTH_REQUIRED');
+    await _client.from('complaints').insert({
+      'customer_id': user.id,
+      'order_id': orderId,
+      'restaurant_id': restaurantId,
+      'subject': subject,
+      'details': details,
+      'status': 'open',
+    });
+  }
+
   Future<EndnaOrder> _fetchOrder(String orderId) async {
     final row = await _client
         .from('orders')
@@ -218,6 +292,9 @@ class SupabaseOrderDataSource implements OrderDataSource {
       customerPhone: rowString(row, 'customer_phone'),
       address: rowString(row, 'delivery_address'),
       landmark: rowNullableString(row, 'landmark'),
+      deliveryArea: rowNullableString(row, 'delivery_area'),
+      deliveryLatitude: rowNullableDouble(row, 'delivery_latitude'),
+      deliveryLongitude: rowNullableDouble(row, 'delivery_longitude'),
       status: _orderStatusFromDatabase(rowNullableString(row, 'status')),
       paymentMethod: rowString(row, 'payment_method') == 'wallet'
           ? PaymentMethod.wallet

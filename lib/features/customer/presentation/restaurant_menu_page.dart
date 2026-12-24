@@ -7,6 +7,8 @@ import '../../catalog/domain/entities/catalog_entities.dart';
 import '../../orders/presentation/cubit/orders_cubit.dart';
 import '../../../core/widgets/endna_widgets.dart';
 import '../../cart/domain/entities/cart.dart';
+import '../../addresses/presentation/cubit/address_cubit.dart';
+import '../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cart/presentation/cubit/cart_cubit.dart';
 import 'checkout_page.dart';
 
@@ -86,6 +88,8 @@ class RestaurantMenuPage extends StatelessWidget {
                     providers: [
                       BlocProvider.value(value: context.read<CartCubit>()),
                       BlocProvider.value(value: context.read<OrdersCubit>()),
+                      BlocProvider.value(value: context.read<AuthCubit>()),
+                      BlocProvider.value(value: context.read<AddressCubit>()),
                     ],
                     child: const CheckoutPage(),
                   ),

@@ -65,6 +65,7 @@ class SupabaseCommissionWalletDataSource implements CommissionWalletDataSource {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   }) async {
     final resolvedRestaurantId = await _resolveRestaurantId(restaurantId);
     if (resolvedRestaurantId == null) {
@@ -83,7 +84,7 @@ class SupabaseCommissionWalletDataSource implements CommissionWalletDataSource {
         'p_provider': _providerForPhone(senderWalletNumber),
         'p_sender_wallet_number': senderWalletNumber,
         'p_transaction_reference': transactionReference,
-        'p_receipt_path': null,
+        'p_receipt_path': receiptPath,
       },
     );
     return fetchWallet(resolvedRestaurantId);

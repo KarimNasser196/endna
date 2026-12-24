@@ -27,12 +27,14 @@ class SubmitWalletPayment {
     required String senderWalletNumber,
     required String transactionReference,
     String? receiptPath,
+    String? receiptSha256,
   }) {
     return _repository.submitWalletPayment(
       orderId: orderId,
       senderWalletNumber: senderWalletNumber,
       transactionReference: transactionReference,
       receiptPath: receiptPath,
+      receiptSha256: receiptSha256,
     );
   }
 }
@@ -54,4 +56,55 @@ class UpdateOrderStatus {
       reason: reason,
     );
   }
+}
+
+class ConfirmRefund {
+  const ConfirmRefund(this._repository);
+  final OrderRepository _repository;
+  Future<ApiResult<void>> call({
+    required String orderId,
+    required bool received,
+  }) => _repository.confirmRefund(orderId: orderId, received: received);
+}
+
+class MarkRefundSent {
+  const MarkRefundSent(this._repository);
+  final OrderRepository _repository;
+  Future<ApiResult<void>> call({
+    required String orderId,
+    required String refundReference,
+  }) => _repository.markRefundSent(
+    orderId: orderId,
+    refundReference: refundReference,
+  );
+}
+
+class CreateReview {
+  const CreateReview(this._repository);
+  final OrderRepository _repository;
+  Future<ApiResult<void>> call({
+    required String orderId,
+    required int rating,
+    required String comment,
+  }) => _repository.createReview(
+    orderId: orderId,
+    rating: rating,
+    comment: comment,
+  );
+}
+
+class CreateComplaint {
+  const CreateComplaint(this._repository);
+  final OrderRepository _repository;
+  Future<ApiResult<void>> call({
+    required String? orderId,
+    required String? restaurantId,
+    required String subject,
+    required String details,
+  }) => _repository.createComplaint(
+    orderId: orderId,
+    restaurantId: restaurantId,
+    subject: subject,
+    details: details,
+  );
 }

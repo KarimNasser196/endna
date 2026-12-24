@@ -9,5 +9,6 @@ abstract interface class CommissionWalletRepository {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   });
 }

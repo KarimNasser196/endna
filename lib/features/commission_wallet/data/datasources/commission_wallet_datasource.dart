@@ -8,5 +8,6 @@ abstract interface class CommissionWalletDataSource {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   });
 }

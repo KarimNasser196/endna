@@ -24,6 +24,7 @@ class CommissionWalletRepositoryImpl implements CommissionWalletRepository {
     required int amountPiasters,
     required String senderWalletNumber,
     required String transactionReference,
+    String? receiptPath,
   }) async {
     try {
       return ApiSuccess(
@@ -32,6 +33,7 @@ class CommissionWalletRepositoryImpl implements CommissionWalletRepository {
           amountPiasters: amountPiasters,
           senderWalletNumber: senderWalletNumber,
           transactionReference: transactionReference,
+          receiptPath: receiptPath,
         ),
       );
     } catch (error) {

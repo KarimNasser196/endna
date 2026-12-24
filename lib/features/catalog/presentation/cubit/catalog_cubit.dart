@@ -35,11 +35,15 @@ class CatalogCubit extends Cubit<CatalogState> {
     required this._getCatalog,
     required this._setRestaurantOpen,
     required this._setMenuItemAvailability,
+    required this._saveMenuItem,
+    required this._deleteMenuItem,
   }) : super(const CatalogInitial());
 
   final GetCatalog _getCatalog;
   final SetRestaurantOpen _setRestaurantOpen;
   final SetMenuItemAvailability _setMenuItemAvailability;
+  final SaveMenuItem _saveMenuItem;
+  final DeleteMenuItem _deleteMenuItem;
 
   Future<void> load({bool silent = false}) async {
     if (!silent) emit(const CatalogLoading());
@@ -89,6 +93,42 @@ class CatalogCubit extends Cubit<CatalogState> {
       return false;
     }
     await load();
+    return true;
+  }
+
+  Future<bool> saveMenuItem({
+    String? id,
+    required String restaurantId,
+    required String categoryName,
+    required String name,
+    required String description,
+    required int pricePiasters,
+    required bool isAvailable,
+  }) async {
+    final result = await _saveMenuItem(
+      id: id,
+      restaurantId: restaurantId,
+      categoryName: categoryName,
+      name: name,
+      description: description,
+      pricePiasters: pricePiasters,
+      isAvailable: isAvailable,
+    );
+    if (result.isFailure) {
+      emit(CatalogError(result.failureOrNull!));
+      return false;
+    }
+    await load(silent: true);
+    return true;
+  }
+
+  Future<bool> deleteMenuItem(String id) async {
+    final result = await _deleteMenuItem(id);
+    if (result.isFailure) {
+      emit(CatalogError(result.failureOrNull!));
+      return false;
+    }
+    await load(silent: true);
     return true;
   }
 }

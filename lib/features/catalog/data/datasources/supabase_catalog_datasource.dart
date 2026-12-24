@@ -107,4 +107,54 @@ class SupabaseCatalogDataSource implements CatalogDataSource {
         .update({'is_available': isAvailable})
         .eq('id', menuItemId);
   }
+
+  @override
+  Future<void> saveMenuItem({
+    String? id,
+    required String restaurantId,
+    required String categoryName,
+    required String name,
+    required String description,
+    required int pricePiasters,
+    required bool isAvailable,
+  }) async {
+    var category = await _client
+        .from('menu_categories')
+        .select('id')
+        .eq('restaurant_id', restaurantId)
+        .eq('name', categoryName.trim())
+        .maybeSingle();
+    category ??= await _client
+        .from('menu_categories')
+        .insert({
+          'restaurant_id': restaurantId,
+          'name': categoryName.trim(),
+          'is_active': true,
+        })
+        .select('id')
+        .single();
+    final values = {
+      'restaurant_id': restaurantId,
+      'category_id': category['id'],
+      'name': name.trim(),
+      'description': description.trim(),
+      'price_piasters': pricePiasters,
+      'is_available': isAvailable,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (id == null) {
+      await _client.from('menu_items').insert(values);
+    } else {
+      await _client
+          .from('menu_items')
+          .update(values)
+          .eq('id', id)
+          .eq('restaurant_id', restaurantId);
+    }
+  }
+
+  @override
+  Future<void> deleteMenuItem(String id) async {
+    await _client.from('menu_items').delete().eq('id', id);
+  }
 }
