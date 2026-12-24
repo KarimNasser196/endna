@@ -102,11 +102,41 @@ class MenuItem extends Equatable {
   List<Object?> get props => [id, effectivePricePiasters, isAvailable];
 }
 
+class RestaurantReview extends Equatable {
+  const RestaurantReview({
+    required this.id,
+    required this.restaurantId,
+    required this.rating,
+    required this.comment,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String restaurantId;
+  final int rating;
+  final String comment;
+  final DateTime createdAt;
+
+  @override
+  List<Object?> get props => [id, rating, comment];
+}
+
 class Catalog extends Equatable {
-  const Catalog({required this.restaurants, required this.menuItems});
+  const Catalog({
+    required this.restaurants,
+    required this.menuItems,
+    this.reviews = const [],
+  });
 
   final List<Restaurant> restaurants;
   final List<MenuItem> menuItems;
+  final List<RestaurantReview> reviews;
+
+  List<RestaurantReview> reviewsFor(String restaurantId) {
+    return reviews
+        .where((review) => review.restaurantId == restaurantId)
+        .toList();
+  }
 
   List<MenuItem> menuFor(String restaurantId) {
     return menuItems
@@ -115,5 +145,5 @@ class Catalog extends Equatable {
   }
 
   @override
-  List<Object?> get props => [restaurants, menuItems];
+  List<Object?> get props => [restaurants, menuItems, reviews];
 }

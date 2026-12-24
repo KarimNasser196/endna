@@ -356,25 +356,27 @@ class _Overview extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          for (final (label, height) in [
-                            ('12م', 42.0),
-                            ('2م', 68.0),
-                            ('4م', 55.0),
-                            ('6م', 96.0),
-                            ('8م', 142.0),
-                            ('10م', 118.0),
-                          ])
+                          for (final (label, count) in _hourlyOrders(
+                            snapshot.orders,
+                          ))
                             Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
+                                  Text(
+                                    '$count',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
                                   Container(
-                                    height: height,
+                                    height: count == 0 ? 8 : 28 + count * 18.0,
                                     margin: const EdgeInsets.symmetric(
                                       horizontal: 7,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: height > 120
+                                      color: count >= 4
                                           ? AppColors.orange
                                           : AppColors.greenLight,
                                       borderRadius: const BorderRadius.vertical(
@@ -419,6 +421,36 @@ class _Overview extends StatelessWidget {
       ],
     );
   }
+}
+
+List<(String, int)> _hourlyOrders(List<EndnaOrder> orders) {
+  final now = DateTime.now();
+  final buckets = <String, int>{
+    '12ظ': 0,
+    '2م': 0,
+    '4م': 0,
+    '6م': 0,
+    '8م': 0,
+    '10م': 0,
+  };
+  for (final order in orders) {
+    final created = order.createdAt.toLocal();
+    if (created.year != now.year ||
+        created.month != now.month ||
+        created.day != now.day) {
+      continue;
+    }
+    final label = switch (created.hour) {
+      < 14 => '12ظ',
+      < 16 => '2م',
+      < 18 => '4م',
+      < 20 => '6م',
+      < 22 => '8م',
+      _ => '10م',
+    };
+    buckets[label] = buckets[label]! + 1;
+  }
+  return buckets.entries.map((entry) => (entry.key, entry.value)).toList();
 }
 
 class _Metric extends StatelessWidget {

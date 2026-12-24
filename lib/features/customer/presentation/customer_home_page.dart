@@ -13,7 +13,11 @@ import '../../addresses/presentation/address_picker_page.dart';
 import '../../addresses/presentation/cubit/address_cubit.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../auth/presentation/cubit/auth_cubit.dart';
+import '../../cart/domain/entities/cart.dart';
+import '../../orders/domain/entities/order_entities.dart';
 import '../../orders/presentation/cubit/orders_cubit.dart';
+import 'checkout_page.dart';
+import 'order_tracking_page.dart';
 import 'restaurant_menu_page.dart';
 
 class CustomerHomePage extends StatefulWidget {
@@ -173,38 +177,128 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           ),
         ),
         const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppColors.green,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: Stack(
             children: [
-              const Text(
-                'جوعان؟ عندنا الحل',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w900,
+              const FoodImage(
+                category: 'مشويات',
+                name: 'مشويات البلد',
+                height: 210,
+                width: double.infinity,
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                      colors: [
+                        AppColors.green.withValues(alpha: 0.96),
+                        AppColors.green.withValues(alpha: 0.35),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 7),
-              const Text(
-                'مطاعم البلد ومنيوهاتها وعروضها في مكان واحد، والتوصيل من المطعم نفسه.',
-                style: TextStyle(color: Color(0xFFDCFCE7), height: 1.65),
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: approvedRestaurants.isEmpty
-                    ? null
-                    : () => _openRestaurant(catalog, approvedRestaurants.first),
-                style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
-                child: const Text('اطلب دلوقتي'),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const StatusChip(
+                      label: 'عروض أهل القرية',
+                      tone: StatusTone.warning,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'جوعان؟ عندنا الحل',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      approvedRestaurants
+                              .where((r) => r.offerLabel != null)
+                              .map((r) => '${r.name}: ${r.offerLabel}')
+                              .firstOrNull ??
+                          'مطاعم البلد ومنيوهاتها وعروضها في مكان واحد، والتوصيل من المطعم نفسه.',
+                      style: const TextStyle(
+                        color: Color(0xFFDCFCE7),
+                        height: 1.65,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: approvedRestaurants.isEmpty
+                          ? null
+                          : () => _openRestaurant(
+                              catalog,
+                              approvedRestaurants.first,
+                            ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(150, 48),
+                      ),
+                      icon: const Icon(Icons.restaurant_menu),
+                      label: const Text('اطلب دلوقتي'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
+        ),
+        BlocBuilder<OrdersCubit, OrdersState>(
+          builder: (context, orderState) {
+            final orders = switch (orderState) {
+              OrdersLoaded(:final orders) => orders,
+              _ => const <EndnaOrder>[],
+            };
+            final active = orders
+                .where(
+                  (order) => const {
+                    OrderStatus.pending,
+                    OrderStatus.accepted,
+                    OrderStatus.preparing,
+                    OrderStatus.outForDelivery,
+                  }.contains(order.status),
+                )
+                .firstOrNull;
+            if (active == null) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Card(
+                color: const Color(0xFFFFFBEB),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: AppColors.orange,
+                    foregroundColor: Colors.white,
+                    child: Icon(Icons.delivery_dining),
+                  ),
+                  title: Text(
+                    'طلبك الحالي #${active.orderNumber}',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: Text(
+                    '${active.restaurant.name} · ${active.status.label}',
+                  ),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BlocProvider.value(
+                        value: context.read<OrdersCubit>(),
+                        child: OrderTrackingPage(order: active),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
         const SectionTitle(title: 'تاكل إيه؟', actionLabel: 'كل التصنيفات'),
         SizedBox(
@@ -273,6 +367,30 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               ),
             ),
           ),
+        BlocBuilder<CartCubit, Cart>(
+          builder: (context, cart) {
+            if (cart.isEmpty) return const SizedBox.shrink();
+            return FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MultiBlocProvider(
+                    providers: [
+                      BlocProvider.value(value: context.read<CartCubit>()),
+                      BlocProvider.value(value: context.read<OrdersCubit>()),
+                      BlocProvider.value(value: context.read<AuthCubit>()),
+                      BlocProvider.value(value: context.read<AddressCubit>()),
+                    ],
+                    child: const CheckoutPage(),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.shopping_bag_outlined),
+              label: Text(
+                'شوف السلة · ${cart.itemCount} صنف · ${Money.format(cart.totalPiasters)}',
+              ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -442,6 +560,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           child: RestaurantMenuPage(
             restaurant: restaurant,
             items: catalog.menuFor(restaurant.id),
+            reviews: catalog.reviewsFor(restaurant.id),
           ),
         ),
       ),
@@ -462,13 +581,6 @@ class _RestaurantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final headerColor = switch (restaurant.category) {
-      'مشويات' => const Color(0xFF9A3412),
-      'كريب' => const Color(0xFF365314),
-      'كشري' => const Color(0xFF854D0E),
-      _ => const Color(0xFF7F1D1D),
-    };
-
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -476,23 +588,33 @@ class _RestaurantCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              height: 128,
-              color: headerColor,
-              padding: const EdgeInsets.all(15),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    restaurant.category,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 42,
-                      fontWeight: FontWeight.w900,
+            Stack(
+              children: [
+                FoodImage(
+                  imageUrl: restaurant.imageUrl,
+                  category: restaurant.category,
+                  name: restaurant.name,
+                  height: 180,
+                  width: double.infinity,
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.38),
+                        ],
+                      ),
                     ),
                   ),
-                  StatusChip(
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: StatusChip(
                     label: restaurant.isOpen
                         ? 'مفتوح دلوقتي'
                         : 'مقفل — ${restaurant.openingLabel ?? ''}',
@@ -500,8 +622,25 @@ class _RestaurantCard extends StatelessWidget {
                         ? StatusTone.success
                         : StatusTone.danger,
                   ),
-                ],
-              ),
+                ),
+                if (restaurant.offerLabel != null)
+                  Positioned(
+                    bottom: 12,
+                    right: 12,
+                    child: StatusChip(
+                      label: restaurant.offerLabel!,
+                      tone: StatusTone.warning,
+                    ),
+                  ),
+                Positioned(
+                  bottom: 12,
+                  left: 12,
+                  child: StatusChip(
+                    label: restaurant.category,
+                    tone: StatusTone.neutral,
+                  ),
+                ),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.all(15),
@@ -530,11 +669,22 @@ class _RestaurantCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (restaurant.offerLabel != null)
-                        StatusChip(
-                          label: restaurant.offerLabel!,
-                          tone: StatusTone.warning,
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          RatingStars(rating: restaurant.rating),
+                          Text(
+                            restaurant.ratingCount == 0
+                                ? 'جديد في عندنا'
+                                : '${restaurant.rating.toStringAsFixed(1)} (${restaurant.ratingCount} تقييم)',
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                   const SizedBox(height: 13),
@@ -542,9 +692,6 @@ class _RestaurantCard extends StatelessWidget {
                     spacing: 14,
                     runSpacing: 7,
                     children: [
-                      Text(
-                        '★ ${restaurant.rating} (${restaurant.ratingCount})',
-                      ),
                       Text('◷ ${restaurant.estimatedMinutes}'),
                       Text(
                         'توصيل ${Money.format(restaurant.deliveryFeePiasters)}',

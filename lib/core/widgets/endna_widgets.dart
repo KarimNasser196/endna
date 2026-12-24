@@ -226,3 +226,92 @@ class SummaryRow extends StatelessWidget {
     );
   }
 }
+
+class FoodImage extends StatelessWidget {
+  const FoodImage({
+    super.key,
+    this.imageUrl,
+    required this.category,
+    this.name = '',
+    this.height = 170,
+    this.width,
+    this.borderRadius = 0,
+  });
+
+  final String? imageUrl;
+  final String category;
+  final String name;
+  final double height;
+  final double? width;
+  final double borderRadius;
+
+  String get _asset {
+    final text = '$category $name';
+    if (text.contains('كريب') ||
+        text.contains('برجر') ||
+        text.contains('ساندويتش')) {
+      return 'assets/images/crepe.jpg';
+    }
+    if (text.contains('كشري') ||
+        text.contains('مكرونة') ||
+        text.contains('أرز')) {
+      return 'assets/images/koshary.jpg';
+    }
+    if (text.contains('بيتزا')) return 'assets/images/pizza.jpg';
+    if (text.contains('حلويات') ||
+        text.contains('كنافة') ||
+        text.contains('بسبوسة') ||
+        text.contains('أم علي')) {
+      return 'assets/images/dessert.jpg';
+    }
+    return 'assets/images/grill.jpg';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Image.asset(
+      _asset,
+      height: height,
+      width: width,
+      fit: BoxFit.cover,
+    );
+    final image = imageUrl == null || imageUrl!.isEmpty
+        ? fallback
+        : Image.network(
+            imageUrl!,
+            height: height,
+            width: width,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : fallback,
+          );
+    if (borderRadius == 0) return image;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: image,
+    );
+  }
+}
+
+class RatingStars extends StatelessWidget {
+  const RatingStars({super.key, required this.rating, this.size = 17});
+
+  final double rating;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var index = 1; index <= 5; index++)
+          Icon(
+            index <= rating.round() ? Icons.star : Icons.star_border,
+            color: const Color(0xFFF59E0B),
+            size: size,
+          ),
+      ],
+    );
+  }
+}

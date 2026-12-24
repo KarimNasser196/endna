@@ -186,14 +186,23 @@ class _CustomerOrdersPageState extends State<_CustomerOrdersPage> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Card(
                         child: ListTile(
-                          contentPadding: const EdgeInsets.all(16),
+                          contentPadding: const EdgeInsets.all(14),
+                          leading: FoodImage(
+                            imageUrl: order.restaurant.imageUrl,
+                            category: order.restaurant.category,
+                            name: order.restaurant.name,
+                            height: 64,
+                            width: 64,
+                            borderRadius: 16,
+                          ),
                           title: Text(
                             order.restaurant.name,
                             style: const TextStyle(fontWeight: FontWeight.w900),
                           ),
                           subtitle: Text(
-                            '#${order.orderNumber} · ${order.items.map((item) => item.item.name).join(' + ')}',
+                            '#${order.orderNumber} · ${order.items.map((item) => '${item.quantity} × ${item.item.name}').join('، ')}\n${order.paymentStatus.label} · ${Money.format(order.totalPiasters)}',
                           ),
+                          isThreeLine: true,
                           trailing: StatusChip(
                             label: order.status.label,
                             tone: order.status == OrderStatus.delivered
@@ -269,10 +278,17 @@ class _CustomerOffersPage extends StatelessWidget {
                                   BlocProvider.value(
                                     value: context.read<OrdersCubit>(),
                                   ),
+                                  BlocProvider.value(
+                                    value: context.read<AuthCubit>(),
+                                  ),
+                                  BlocProvider.value(
+                                    value: context.read<AddressCubit>(),
+                                  ),
                                 ],
                                 child: RestaurantMenuPage(
                                   restaurant: restaurant,
                                   items: catalog.menuFor(restaurant.id),
+                                  reviews: catalog.reviewsFor(restaurant.id),
                                 ),
                               ),
                             ),

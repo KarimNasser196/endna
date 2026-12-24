@@ -23,6 +23,12 @@ class SupabaseCatalogDataSource implements CatalogDataSource {
       _client.from('menu_items').select().order('sort_order'),
       _client.from('offers').select().eq('status', 'approved'),
       _client.from('restaurant_ratings').select(),
+      _client
+          .from('reviews')
+          .select()
+          .eq('is_hidden', false)
+          .order('created_at', ascending: false)
+          .limit(100),
     ]);
 
     final restaurantRows = rowList(results[0]);
@@ -31,6 +37,7 @@ class SupabaseCatalogDataSource implements CatalogDataSource {
     final menuRows = rowList(results[3]);
     final offerRows = rowList(results[4]);
     final ratingRows = rowList(results[5]);
+    final reviewRows = rowList(results[6]);
 
     final paymentByRestaurant = <String, SupabaseRow>{};
     for (final row in paymentRows) {
@@ -72,6 +79,18 @@ class SupabaseCatalogDataSource implements CatalogDataSource {
             paymentMethod: paymentByRestaurant[rowString(row, 'id')],
             rating: ratingByRestaurant[rowString(row, 'id')],
             offerLabel: offerByRestaurant[rowString(row, 'id')],
+          ),
+      ],
+      reviews: [
+        for (final row in reviewRows)
+          RestaurantReview(
+            id: rowString(row, 'id'),
+            restaurantId: rowString(row, 'restaurant_id'),
+            rating: rowInt(row, 'rating'),
+            comment: rowString(row, 'comment'),
+            createdAt:
+                DateTime.tryParse(rowString(row, 'created_at')) ??
+                DateTime.now(),
           ),
       ],
       menuItems: [

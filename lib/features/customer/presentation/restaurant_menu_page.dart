@@ -12,15 +12,28 @@ import '../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cart/presentation/cubit/cart_cubit.dart';
 import 'checkout_page.dart';
 
-class RestaurantMenuPage extends StatelessWidget {
+class RestaurantMenuPage extends StatefulWidget {
   const RestaurantMenuPage({
     super.key,
     required this.restaurant,
     required this.items,
+    this.reviews = const [],
   });
 
   final Restaurant restaurant;
   final List<MenuItem> items;
+  final List<RestaurantReview> reviews;
+
+  @override
+  State<RestaurantMenuPage> createState() => _RestaurantMenuPageState();
+}
+
+class _RestaurantMenuPageState extends State<RestaurantMenuPage> {
+  String _category = 'الكل';
+
+  Restaurant get restaurant => widget.restaurant;
+  List<MenuItem> get items => widget.items;
+  List<RestaurantReview> get reviews => widget.reviews;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +53,93 @@ class RestaurantMenuPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              children: [
+                FoodImage(
+                  imageUrl: restaurant.imageUrl,
+                  category: restaurant.category,
+                  name: restaurant.name,
+                  height: 220,
+                  width: double.infinity,
+                ),
+                Positioned(
+                  bottom: 12,
+                  right: 12,
+                  child: StatusChip(
+                    label: restaurant.isOpen ? 'مفتوح دلوقتي' : 'مقفل دلوقتي',
+                    tone: restaurant.isOpen
+                        ? StatusTone.success
+                        : StatusTone.danger,
+                  ),
+                ),
+                if (restaurant.offerLabel != null)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: StatusChip(
+                      label: restaurant.offerLabel!,
+                      tone: StatusTone.warning,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          restaurant.name,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.green,
+                          ),
+                        ),
+                      ),
+                      RatingStars(rating: restaurant.rating),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    restaurant.description,
+                    style: const TextStyle(color: AppColors.muted, height: 1.6),
+                  ),
+                  const SizedBox(height: 11),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 7,
+                    children: [
+                      Text(
+                        restaurant.ratingCount == 0
+                            ? 'لسه جديد ومستني أول تقييم'
+                            : '${restaurant.rating.toStringAsFixed(1)} من 5 · ${restaurant.ratingCount} تقييم',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                      Text('◷ ${restaurant.estimatedMinutes}'),
+                      Text(
+                        'توصيل ${Money.format(restaurant.deliveryFeePiasters)}',
+                      ),
+                      Text(
+                        'حد أدنى ${Money.format(restaurant.minimumOrderPiasters)}',
+                      ),
+                      if (restaurant.openingLabel != null)
+                        Text('المواعيد ${restaurant.openingLabel}'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           EndnaAlert(
             title: restaurant.isOpen
                 ? 'المطعم مفتوح وبيستقبل طلبات'
@@ -51,6 +151,39 @@ class RestaurantMenuPage extends StatelessWidget {
             icon: restaurant.isOpen ? Icons.storefront : Icons.schedule,
           ),
           const SectionTitle(title: 'المنيو'),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: 1 + items.map((item) => item.category).toSet().length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final categories = [
+                  'الكل',
+                  ...items
+                      .where(
+                        (item) =>
+                            _category == 'الكل' || item.category == _category,
+                      )
+                      .map((item) => item.category)
+                      .toSet(),
+                ];
+                final category = categories[index];
+                return ChoiceChip(
+                  label: Text(category),
+                  selected: _category == category,
+                  onSelected: (_) => setState(() => _category = category),
+                  selectedColor: AppColors.orange,
+                  labelStyle: TextStyle(
+                    color: _category == category ? Colors.white : AppColors.ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                  showCheckmark: false,
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
           if (items.isEmpty)
             const Card(
               child: Padding(
@@ -62,16 +195,69 @@ class RestaurantMenuPage extends StatelessWidget {
               ),
             )
           else
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _MenuItemCard(
-                  item: item,
-                  enabled: restaurant.isOpen && item.isAvailable,
-                  onAdd: () => _addItem(context, item),
+            ...items
+                .where(
+                  (item) => _category == 'الكل' || item.category == _category,
+                )
+                .map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _MenuItemCard(
+                      item: item,
+                      enabled: restaurant.isOpen && item.isAvailable,
+                      onAdd: () => _addItem(context, item),
+                    ),
+                  ),
+                ),
+          const SectionTitle(title: 'تقييمات أهل البلد'),
+          if (reviews.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(18),
+                child: Text(
+                  'لسه مفيش تقييمات مكتوبة للمطعم ده. أول طلب يوصل يقدر يقيّم ويقول رأيه هنا.',
+                  style: TextStyle(height: 1.7),
                 ),
               ),
-            ),
+            )
+          else
+            ...reviews
+                .take(10)
+                .map(
+                  (review) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'عميل من عندنا',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                                RatingStars(
+                                  rating: review.rating.toDouble(),
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                            if (review.comment.trim().isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              Text(
+                                review.comment,
+                                style: const TextStyle(height: 1.65),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ],
       ),
       bottomNavigationBar: BlocBuilder<CartCubit, Cart>(
@@ -163,22 +349,13 @@ class _MenuItemCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 82,
-                height: 82,
-                decoration: BoxDecoration(
-                  color: AppColors.green,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  item.name.characters.first,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+              FoodImage(
+                imageUrl: item.imageUrl,
+                category: item.category,
+                name: item.name,
+                height: 96,
+                width: 96,
+                borderRadius: 18,
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -190,6 +367,15 @@ class _MenuItemCard extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.category,
+                      style: const TextStyle(
+                        color: AppColors.orangeDark,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -233,15 +419,52 @@ class _MenuItemCard extends StatelessWidget {
                             tone: StatusTone.danger,
                           )
                         else
-                          FilledButton(
-                            onPressed: enabled ? onAdd : null,
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(82, 42),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                            ),
-                            child: const Text('ضيف +'),
+                          BlocBuilder<CartCubit, Cart>(
+                            builder: (context, cart) {
+                              final quantity = cart.items
+                                  .where((entry) => entry.item.id == item.id)
+                                  .map((entry) => entry.quantity)
+                                  .firstOrNull;
+                              if (quantity == null) {
+                                return FilledButton(
+                                  onPressed: enabled ? onAdd : null,
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(82, 42),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                  ),
+                                  child: const Text('ضيف +'),
+                                );
+                              }
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton.filledTonal(
+                                    onPressed: () => context
+                                        .read<CartCubit>()
+                                        .changeQuantity(item.id, -1),
+                                    icon: const Icon(Icons.remove),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                    ),
+                                    child: Text(
+                                      '$quantity',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 17,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton.filled(
+                                    onPressed: enabled ? onAdd : null,
+                                    icon: const Icon(Icons.add),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                       ],
                     ),

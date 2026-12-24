@@ -748,7 +748,15 @@ class _RestaurantMenuPage extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 11),
                       child: Card(
                         child: ListTile(
-                          contentPadding: const EdgeInsets.all(15),
+                          contentPadding: const EdgeInsets.all(12),
+                          leading: FoodImage(
+                            imageUrl: item.imageUrl,
+                            category: item.category,
+                            name: item.name,
+                            height: 62,
+                            width: 62,
+                            borderRadius: 15,
+                          ),
                           title: Text(
                             item.name,
                             style: const TextStyle(fontWeight: FontWeight.w900),
