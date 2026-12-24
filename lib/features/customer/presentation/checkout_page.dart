@@ -33,6 +33,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   PaymentMethod _paymentMethod = PaymentMethod.wallet;
   bool _submitting = false;
   bool _prefilledFromProfile = false;
+  bool _savedAddressApplied = false;
   String _areaName = 'إنشاص الرمل';
   double? _latitude;
   double? _longitude;
@@ -52,6 +53,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (user != null) {
       _nameController.text = user.fullName;
       _phoneController.text = user.phone ?? '';
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await context.read<AddressCubit>().load(silent: true);
+        if (!mounted || _savedAddressApplied) return;
+        final saved = context.read<AddressCubit>().selectedAddress;
+        if (saved != null) _applyAddress(saved);
+      });
     }
   }
 
@@ -174,7 +182,16 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        BlocBuilder<AddressCubit, AddressState>(
+                        BlocConsumer<AddressCubit, AddressState>(
+                          listener: (context, addressState) {
+                            if (_savedAddressApplied) return;
+                            final saved = switch (addressState) {
+                              AddressLoaded(:final selectedAddress) =>
+                                selectedAddress,
+                              _ => null,
+                            };
+                            if (saved != null) _applyAddress(saved);
+                          },
                           builder: (context, addressState) {
                             final addresses = switch (addressState) {
                               AddressLoaded(:final addresses) => addresses,
@@ -208,8 +225,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                         ),
                                         selected:
                                             _selectedAddressId == address.id,
-                                        onSelected: (_) =>
-                                            _applyAddress(address),
+                                        onSelected: (_) {
+                                          context.read<AddressCubit>().select(
+                                            address.id,
+                                          );
+                                          _applyAddress(address);
+                                        },
                                       ),
                                     ActionChip(
                                       avatar: const Icon(Icons.add, size: 18),
@@ -245,6 +266,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _nameController,
+                          onChanged: (_) => _saveAddress = true,
                           decoration: const InputDecoration(labelText: 'الاسم'),
                           validator: _required,
                         ),
@@ -252,6 +274,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         TextFormField(
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
+                          onChanged: (_) => _saveAddress = true,
                           decoration: const InputDecoration(
                             labelText: 'رقم الهاتف',
                           ),
@@ -265,6 +288,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _addressController,
+                          onChanged: (_) => _saveAddress = true,
                           decoration: const InputDecoration(
                             labelText: 'العنوان',
                           ),
@@ -273,6 +297,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _landmarkController,
+                          onChanged: (_) => _saveAddress = true,
                           decoration: const InputDecoration(
                             labelText: 'علامة مميزة (اختياري)',
                             hintText: 'مثال: البيت اللي قدامه شجرة كبيرة',
@@ -365,6 +390,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   void _applyAddress(CustomerAddress address) {
+    _savedAddressApplied = true;
+    _saveAddress = false;
     setState(() {
       _selectedAddressId = address.id;
       _addressLabel = address.label;
@@ -384,6 +411,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       MaterialPageRoute(builder: (_) => const AddressPickerPage()),
     );
     if (!mounted || result == null) return;
+    _savedAddressApplied = true;
     setState(() {
       _selectedAddressId = null;
       _addressLabel = result.label;

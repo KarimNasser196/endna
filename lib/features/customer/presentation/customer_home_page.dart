@@ -8,7 +8,10 @@ import '../../catalog/domain/entities/catalog_entities.dart';
 import '../../catalog/presentation/cubit/catalog_cubit.dart';
 import '../../../core/widgets/endna_widgets.dart';
 import '../../cart/presentation/cubit/cart_cubit.dart';
+import '../../addresses/domain/entities/customer_address.dart';
+import '../../addresses/presentation/address_picker_page.dart';
 import '../../addresses/presentation/cubit/address_cubit.dart';
+import '../../auth/presentation/auth_page.dart';
 import '../../auth/presentation/cubit/auth_cubit.dart';
 import '../../orders/presentation/cubit/orders_cubit.dart';
 import 'restaurant_menu_page.dart';
@@ -98,27 +101,57 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'بتطلب منين؟',
-                  style: TextStyle(color: AppColors.muted, fontSize: 13),
-                ),
-                Row(
-                  children: [
-                    Text(
-                      AppConstants.serviceArea,
-                      style: TextStyle(
-                        color: AppColors.green,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                      ),
+            BlocBuilder<AddressCubit, AddressState>(
+              builder: (context, addressState) {
+                final selected = switch (addressState) {
+                  AddressLoaded(:final selectedAddress) => selectedAddress,
+                  _ => null,
+                };
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _showAddressSelector,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
                     ),
-                    Icon(Icons.keyboard_arrow_down, color: AppColors.green),
-                  ],
-                ),
-              ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'هنوصل فين؟',
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                selected == null
+                                    ? AppConstants.serviceArea
+                                    : '${selected.label} · ${selected.areaName}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.green,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.keyboard_arrow_down,
+                              color: AppColors.green,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             IconButton.filledTonal(
               onPressed: () => _showMessage(
@@ -242,6 +275,158 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
           ),
       ],
     );
+  }
+
+  Future<void> _showAddressSelector() async {
+    final user = context.read<AuthCubit>().currentUser;
+    if (user == null) {
+      final signedIn = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => BlocProvider.value(
+            value: context.read<AuthCubit>(),
+            child: const AuthPage(title: 'سجل دخول عشان تحفظ عنوانك'),
+          ),
+        ),
+      );
+      if (!mounted || signedIn != true) return;
+    }
+    await context.read<AddressCubit>().load(silent: true);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => BlocProvider.value(
+        value: context.read<AddressCubit>(),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: BlocBuilder<AddressCubit, AddressState>(
+              builder: (context, state) {
+                final addresses = switch (state) {
+                  AddressLoaded(:final addresses) => addresses,
+                  _ => const <CustomerAddress>[],
+                };
+                final selectedId = switch (state) {
+                  AddressLoaded(:final selectedAddress) => selectedAddress?.id,
+                  _ => null,
+                };
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'اختار عنوان التوصيل',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'العنوان اللي تختاره هيتعبى تلقائيًا في الطلب الجاي.',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                    const SizedBox(height: 14),
+                    if (addresses.isEmpty)
+                      const Text('لسه ما حفظتش عنوان. ضيف عنوانك مرة واحدة.'),
+                    ...addresses.map(
+                      (address) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          address.id == selectedId
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_off,
+                          color: AppColors.green,
+                        ),
+                        title: Text(
+                          address.isDefault
+                              ? '${address.label} · الأساسي'
+                              : address.label,
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        subtitle: Text(
+                          '${address.displayAddress}\n${address.phone}',
+                        ),
+                        isThreeLine: true,
+                        onTap: () {
+                          context.read<AddressCubit>().select(address.id);
+                          Navigator.pop(sheetContext);
+                          _showMessage('هنوصل على عنوان ${address.label}');
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => _addAddress(sheetContext),
+                      icon: const Icon(Icons.add_location_alt_outlined),
+                      label: const Text('إضافة عنوان آخر'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addAddress(BuildContext sheetContext) async {
+    final result = await Navigator.of(context).push<AddressPickerResult>(
+      MaterialPageRoute(builder: (_) => const AddressPickerPage()),
+    );
+    if (!mounted || result == null) return;
+    final user = context.read<AuthCubit>().currentUser;
+    if (user == null) return;
+    var phone = user.phone?.trim() ?? '';
+    if (phone.length < 11) {
+      phone = await _askPhone() ?? '';
+      if (!mounted || phone.length < 11) return;
+    }
+    final saved = await context.read<AddressCubit>().save(
+      CustomerAddress(
+        label: result.label,
+        recipientName: user.fullName,
+        phone: phone,
+        areaName: result.areaName,
+        address: result.address,
+        landmark: result.landmark,
+        latitude: result.latitude,
+        longitude: result.longitude,
+        isDefault: result.isDefault,
+      ),
+    );
+    if (!mounted) return;
+    if (saved != null && sheetContext.mounted) Navigator.pop(sheetContext);
+    _showMessage(
+      saved == null ? 'معرفناش نحفظ العنوان، جرّب تاني' : 'تم حفظ العنوان',
+    );
+  }
+
+  Future<String?> _askPhone() async {
+    final controller = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('رقم هاتف التوصيل'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    return submitted == true ? controller.text.trim() : null;
   }
 
   void _openRestaurant(Catalog catalog, Restaurant restaurant) {

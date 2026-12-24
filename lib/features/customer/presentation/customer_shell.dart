@@ -472,6 +472,10 @@ class _CustomerAccountPage extends StatelessWidget {
                     if (addresses.isEmpty) const Text('لسه ما حفظتش عنوان.'),
                     ...addresses.map(
                       (address) => ListTile(
+                        onTap: () {
+                          context.read<AddressCubit>().select(address.id);
+                          Navigator.pop(sheetContext);
+                        },
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.location_on_outlined),
                         title: Text(
@@ -502,17 +506,58 @@ class _CustomerAccountPage extends StatelessWidget {
                               ),
                             );
                         if (result == null || !context.mounted) return;
-                        await context.read<AddressCubit>().save(
+                        var phone = (user.phone as String?)?.trim() ?? '';
+                        if (phone.length < 11) {
+                          final controller = TextEditingController();
+                          final submitted = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('رقم هاتف التوصيل'),
+                              content: TextField(
+                                controller: controller,
+                                keyboardType: TextInputType.phone,
+                                decoration: const InputDecoration(
+                                  labelText: 'رقم الهاتف',
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: const Text('إلغاء'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, true),
+                                  child: const Text('حفظ'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (submitted != true || !context.mounted) return;
+                          phone = controller.text.trim();
+                        }
+                        final saved = await context.read<AddressCubit>().save(
                           CustomerAddress(
                             label: result.label,
                             recipientName: user.fullName,
-                            phone: user.phone ?? '',
+                            phone: phone,
                             areaName: result.areaName,
                             address: result.address,
                             landmark: result.landmark,
                             latitude: result.latitude,
                             longitude: result.longitude,
                             isDefault: result.isDefault,
+                          ),
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              saved == null
+                                  ? 'معرفناش نحفظ العنوان، جرّب تاني'
+                                  : 'تم حفظ العنوان',
+                            ),
                           ),
                         );
                       },

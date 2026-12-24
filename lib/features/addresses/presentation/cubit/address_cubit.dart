@@ -17,11 +17,17 @@ final class AddressLoading extends AddressState {
 }
 
 final class AddressLoaded extends AddressState {
-  const AddressLoaded(this.addresses);
+  const AddressLoaded(this.addresses, {this.selectedAddressId});
   final List<CustomerAddress> addresses;
+  final String? selectedAddressId;
   CustomerAddress? get defaultAddress =>
       addresses.where((address) => address.isDefault).firstOrNull ??
       addresses.firstOrNull;
+  CustomerAddress? get selectedAddress =>
+      addresses
+          .where((address) => address.id == selectedAddressId)
+          .firstOrNull ??
+      defaultAddress;
 }
 
 final class AddressError extends AddressState {
@@ -43,8 +49,13 @@ class AddressCubit extends Cubit<AddressState> {
   Future<void> load({bool silent = false}) async {
     if (!silent) emit(const AddressLoading());
     final result = await _getAddresses();
+    final previousSelectedId = switch (state) {
+      AddressLoaded(:final selectedAddressId) => selectedAddressId,
+      _ => null,
+    };
     result.fold(
-      onSuccess: (addresses) => emit(AddressLoaded(addresses)),
+      onSuccess: (addresses) =>
+          emit(AddressLoaded(addresses, selectedAddressId: previousSelectedId)),
       onFailure: (failure) {
         if (!silent || state is AddressInitial) emit(AddressError(failure));
       },
@@ -56,6 +67,7 @@ class AddressCubit extends Cubit<AddressState> {
     return result.fold(
       onSuccess: (saved) async {
         await load(silent: true);
+        select(saved.id);
         return saved;
       },
       onFailure: (failure) {
@@ -64,6 +76,18 @@ class AddressCubit extends Cubit<AddressState> {
       },
     );
   }
+
+  void select(String? id) {
+    final current = state;
+    if (current is AddressLoaded) {
+      emit(AddressLoaded(current.addresses, selectedAddressId: id));
+    }
+  }
+
+  CustomerAddress? get selectedAddress => switch (state) {
+    AddressLoaded(:final selectedAddress) => selectedAddress,
+    _ => null,
+  };
 
   Future<void> delete(String id) async {
     final result = await _deleteAddress(id);
