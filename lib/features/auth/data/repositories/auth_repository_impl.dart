@@ -71,4 +71,14 @@ class AuthRepositoryImpl implements AuthRepository {
       return ApiFailure(mapSupabaseFailure(error));
     }
   }
+
+  @override
+  Future<ApiResult<void>> updatePassword(String password) async {
+    try {
+      await _dataSource.updatePassword(password);
+      return const ApiSuccess(null);
+    } catch (error) {
+      return ApiFailure(mapSupabaseFailure(error));
+    }
+  }
 }

@@ -39,6 +39,10 @@ class _FakeAuthRepository implements AuthRepository {
   @override
   Future<ApiResult<void>> resetPassword(String email) async =>
       const ApiSuccess(null);
+
+  @override
+  Future<ApiResult<void>> updatePassword(String password) async =>
+      const ApiSuccess(null);
 }
 
 void main() {
@@ -53,6 +57,7 @@ void main() {
             signUp: SignUp(repository),
             signOut: SignOut(repository),
             resetPassword: ResetPassword(repository),
+            updatePassword: UpdatePassword(repository),
           ),
           child: const AuthPage(),
         ),

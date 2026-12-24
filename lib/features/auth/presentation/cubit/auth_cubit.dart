@@ -33,6 +33,7 @@ class AuthCubit extends Cubit<AuthState> {
     required this._signUp,
     required this._signOut,
     required this._resetPassword,
+    required this._updatePassword,
   }) : super(const AuthInitial());
 
   final GetCurrentUser _getCurrentUser;
@@ -40,6 +41,7 @@ class AuthCubit extends Cubit<AuthState> {
   final SignUp _signUp;
   final SignOut _signOut;
   final ResetPassword _resetPassword;
+  final UpdatePassword _updatePassword;
 
   AppUser? get currentUser => switch (state) {
     AuthAuthenticated(:final user) => user,
@@ -105,6 +107,11 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<Failure?> resetPassword(String email) async {
     final result = await _resetPassword(email);
+    return result.failureOrNull;
+  }
+
+  Future<Failure?> updatePassword(String password) async {
+    final result = await _updatePassword(password);
     return result.failureOrNull;
   }
 }

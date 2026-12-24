@@ -45,3 +45,10 @@ class ResetPassword {
   Future<ApiResult<void>> call(String email) =>
       _repository.resetPassword(email);
 }
+
+class UpdatePassword {
+  const UpdatePassword(this._repository);
+  final AuthRepository _repository;
+  Future<ApiResult<void>> call(String password) =>
+      _repository.updatePassword(password);
+}

@@ -15,6 +15,7 @@ abstract interface class AuthDataSource {
   });
   Future<void> signOut();
   Future<void> resetPassword(String email);
+  Future<void> updatePassword(String password);
 }
 
 class SupabaseAuthDataSource implements AuthDataSource {
@@ -80,6 +81,21 @@ class SupabaseAuthDataSource implements AuthDataSource {
   @override
   Future<void> resetPassword(String email) {
     return _client.auth.resetPasswordForEmail(email.trim());
+  }
+
+  @override
+  Future<void> updatePassword(String password) async {
+    if (_client.auth.currentSession == null) {
+      final code = Uri.base.queryParameters['code'];
+      if (code == null || code.isEmpty) {
+        throw const AuthFailure(
+          message: 'رابط استعادة كلمة المرور غير صالح أو انتهت صلاحيته.',
+          code: 'recovery_link_invalid',
+        );
+      }
+      await _client.auth.exchangeCodeForSession(code);
+    }
+    await _client.auth.updateUser(UserAttributes(password: password));
   }
 
   Future<AppUser> _fetchProfile(User user) async {

@@ -79,6 +79,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton(() => SignUp(sl()))
     ..registerLazySingleton(() => SignOut(sl()))
     ..registerLazySingleton(() => ResetPassword(sl()))
+    ..registerLazySingleton(() => UpdatePassword(sl()))
     ..registerLazySingleton(() => GetCatalog(sl()))
     ..registerLazySingleton(() => SetRestaurantOpen(sl()))
     ..registerLazySingleton(() => SetMenuItemAvailability(sl()))
@@ -110,6 +111,7 @@ Future<void> configureDependencies() async {
         signUp: sl(),
         signOut: sl(),
         resetPassword: sl(),
+        updatePassword: sl(),
       ),
     )
     ..registerFactory(

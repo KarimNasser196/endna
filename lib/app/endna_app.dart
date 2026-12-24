@@ -9,6 +9,7 @@ import '../features/admin/presentation/admin_shell.dart';
 import '../features/admin/presentation/cubit/admin_cubit.dart';
 import '../features/auth/domain/entities/app_user.dart';
 import '../features/auth/presentation/auth_page.dart';
+import '../features/auth/presentation/reset_password_page.dart';
 import '../features/auth/presentation/cubit/auth_cubit.dart';
 import '../features/cart/presentation/cubit/cart_cubit.dart';
 import '../features/catalog/presentation/cubit/catalog_cubit.dart';
@@ -50,7 +51,9 @@ class EndnaApp extends StatelessWidget {
           BlocProvider(create: (_) => sl<NotificationCubit>()),
           BlocProvider(create: (_) => sl<AdminCubit>()),
         ],
-        child: _AuthGate(role: role),
+        child: Uri.base.queryParameters.containsKey('code')
+            ? const ResetPasswordPage()
+            : _AuthGate(role: role),
       ),
     );
   }
