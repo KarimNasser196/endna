@@ -51,12 +51,20 @@ class EndnaApp extends StatelessWidget {
           BlocProvider(create: (_) => sl<NotificationCubit>()),
           BlocProvider(create: (_) => sl<AdminCubit>()),
         ],
-        child: Uri.base.queryParameters.containsKey('code')
+        child: _isPasswordRecoveryLink
             ? const ResetPasswordPage()
             : _AuthGate(role: role),
       ),
     );
   }
+}
+
+bool get _isPasswordRecoveryLink {
+  final uri = Uri.base;
+  final fragment = Uri.splitQueryString(uri.fragment);
+  return uri.queryParameters.containsKey('code') ||
+      fragment['type'] == 'recovery' ||
+      fragment.containsKey('access_token');
 }
 
 class _AuthGate extends StatefulWidget {
